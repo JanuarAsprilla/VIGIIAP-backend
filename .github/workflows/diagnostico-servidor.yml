@@ -1,0 +1,104 @@
+name: Diagnóstico del servidor 5 (temporal, solo lectura)
+
+# Flujo TEMPORAL: se borra al terminar. El primer trabajo mira el sitio desde internet (datos públicos). El segundo
+# entra al servidor con solo lectura y cifra TODA su salida con un certificado público, porque los registros de este
+# repositorio son públicos. Solo se ejecuta para el dueño y únicamente cuando cambia este mismo archivo.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/diagnostico-servidor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desde_internet:
+    name: Sitio visto desde internet
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probar el sitio, el API y los puertos
+        run: |
+          echo "== DNS"; dig +short vigiiap.iiap.org.co A | head -3
+          for u in https://vigiiap.iiap.org.co/ https://vigiiap.iiap.org.co/health/ready https://vigiiap.iiap.org.co/api/v1/public/configuracion; do
+            printf "%s -> " "$u"; curl -s -o /dev/null -m 20 -w "http %{http_code} t=%{time_total}s\n" "$u" || true
+          done
+          echo "== puertos de 186.96.117.11"
+          for p in 80 443 22; do printf "%s -> " "$p"; (nc -z -w 6 186.96.117.11 "$p" && echo abierto) || echo "cerrado o sin respuesta"; done
+          echo "== curl detallado"; curl -sv -m 15 -o /dev/null https://vigiiap.iiap.org.co/ 2>&1 | grep -E "Trying|Connected|refused|timed out|Could not|SSL" | head -5 || true
+
+  desde_servidor:
+    name: Estado del servidor, cifrado
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ver contenedores, puertos y registros y cifrar la salida
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 5m
+          script: |
+            t=$(mktemp)
+            cat > "$t" <<'CERT'
+            -----BEGIN CERTIFICATE-----
+            MIIDujCCAiICCQChuCCz/MIuZTANBgkqhkiG9w0BAQsFADAfMR0wGwYDVQQDDBRk
+            aWFnbm9zdGljby10ZW1wb3JhbDAeFw0yNjEyMDIxNTEwMjBaFw0yNjEyMDUxNTEw
+            MjBaMB8xHTAbBgNVBAMMFGRpYWdub3N0aWNvLXRlbXBvcmFsMIIBojANBgkqhkiG
+            9w0BAQEFAAOCAY8AMIIBigKCAYEAyO10RaqI2esJfYeXWHuO1QeBENWnSJCo4cIc
+            J6MIYDZuwM9dqtlkN46Wje8jdXF2vtORevHrjNUqOEQsD8tOW2h+T+aKGiHaLo1/
+            0b1yQOvP2o3U7hD9yJkAQRJs8gpOJ0L8j9dTEMFQiq6XoZ/UximeU7CCb3EyHLLJ
+            f3DYY+y+xG0a2g6pKlpYsBnvG2wEPZ1fmIrRRc/Vo0U4HUf0SrAwJa7Psb2GFCAt
+            TvvhS7Ir2ZsegZ6D3FzV77rAdmsUQajVJ+Ya+kuE1GDgtk0h9camM164aK4EHOee
+            djvVbUhEw6zLu37+HBYV3aSFeMOl+tZDpSrEcJ+RY4EduUBvgA7VBPz3pZaz/J18
+            LkDR8451zLxCgfz4sabNg63LxUGkjlAIzxZx1virB0d4U0WOu4dbQB1F+cdmk/LB
+            53JLdp0Q4DszMtF+wXKmQH/3N9O1SFtzz+YrjS41lbSk6cc29UZVQz02czJvSDPP
+            wYs0SWD2i8HLFJE5f5/CQJbmtxsHAgMBAAEwDQYJKoZIhvcNAQELBQADggGBABk1
+            dAhTKWBuX0RUGXfXRjm8gCY9GkrWuyPW8AbOY0em0XeQYQjUQmTOguCGB7mYa/7y
+            Q1EJG/CN9rFjNGAmTsx1KWRgxnQ1IS6khjyZFv5ViBnjyMWRJRw5G7FB8zI8uTt9
+            /PCjYE/EUHjp1wboFq7gG1wo29SbrrEocMBCHmA+++U3rQNBFhGNhXcAk8cVaaeR
+            H9JFUPFZGXIqRSNVNFg25jPvrJrvgF3f8Wk54gqzSP4xEG+Z0nboaSwq8xgxOCah
+            BSnyyXpv/dhnErmz3HLgSLBv2hVwIBMZ4UevVQubHfdR1AETMKyM/EHCqa2Hqhnt
+            16olQAA1iQIBHkFIZpdZI+W0AvSoRJ1IQMOhia9bnCVkMBTv+dUwNsa522u+2ORX
+            mL06WtKHx0UwxFH+9fllgvYlrOISaio1X7KZahaGQc1ydTbdwvUnUn0O+vsuC5Gn
+            0d7TeOQo6GhQ/K7hGtdTGNNsJC4sy80GHxttkHFeram/vUqiptd2vtPUvPucvA==
+            -----END CERTIFICATE-----
+            CERT
+            {
+              seccion() { printf '\n===== %s =====\n' "$1"; }
+
+              seccion "Hora, tiempo encendido y carga"
+              date -u; uptime
+
+              seccion "Memoria, disco y errores del nucleo recientes"
+              free -h | head -2; df -h / | tail -1
+              dmesg -T 2>/dev/null | grep -iE 'out of memory|oom-kill|killed process|I/O error|ext4-fs error' | tail -8
+
+              seccion "Contenedores (todos, con estado)"
+              docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | head -30
+
+              seccion "Quien escucha 80, 443 y 22"
+              ss -tlnp 2>/dev/null | awk 'NR==1 || /:(80|443|22)[[:space:]]/' | head -10
+
+              seccion "Cortafuegos"
+              ufw status 2>/dev/null | head -12
+              iptables -S 2>/dev/null | grep -iE 'DROP|REJECT|DOCKER-USER' | head -8
+
+              seccion "Registro de vigiiap_nginx (ultimas 15 lineas)"
+              docker logs --tail 15 vigiiap_nginx 2>&1 | cut -c1-220
+
+              seccion "Registro de pamas_nginx (ultimas 15 lineas)"
+              docker logs --tail 15 pamas_nginx 2>&1 | cut -c1-220
+
+              seccion "Registro de vigiiap_backend (errores recientes)"
+              docker logs --since 6h vigiiap_backend 2>&1 | grep -iE '"level":"error"|fatal|ECONN|ENOTFOUND' | tail -8 | cut -c1-240
+
+              seccion "Prueba local del sitio desde el propio servidor"
+              curl -s -o /dev/null -m 10 -w 'local 127.0.0.1 con Host vigiiap: http %{http_code}\n' -H 'Host: vigiiap.iiap.org.co' http://127.0.0.1/ || true
+              curl -sk -o /dev/null -m 10 -w 'local https 127.0.0.1: http %{http_code}\n' --resolve vigiiap.iiap.org.co:443:127.0.0.1 https://vigiiap.iiap.org.co/ || true
+            } 2>&1 | openssl smime -encrypt -aes256 -binary -outform PEM "$t"
+            rm -f "$t"
