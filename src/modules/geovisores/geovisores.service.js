@@ -14,12 +14,6 @@ import {
   obtenerInventarioParaCatalogo, enriquecerCapa, capasDesdeInventario, resolverGruposVisibles, EDAD_MAXIMA_INVENTARIO_MS,
 } from './inventarioCatalogo.js';
 
-// Comunidades étnicas / resguardos indígenas: fuera de TODO catálogo hasta que exista una decisión
-// institucional escrita al respecto -- se aplica encima de cualquier `workspaces_geoserver` que un
-// admin_sig configure, para que un geovisor mal configurado no pueda exponer estos datos por
-// accidente (defensa en profundidad, no solo curaduría).
-const WORKSPACES_SIEMPRE_EXCLUIDOS = ['t_32_areas_reglamentacion_especial'];
-
 const PATRON_WORKSPACE_TEMATICO = /^t_\d+_(.+)$/;
 
 function workspaceDeCapa(capaId) {
@@ -38,15 +32,13 @@ function temaDesdeWorkspace(workspace) {
 
 /**
  * Misma regla de acceso que obtenerCatalogoDeGeovisor (capas_seleccionadas o, en su defecto,
- * workspaces_geoserver + exclusión fija), pero aplicada a un capaId puntual -- los proxies
- * WMS/leyenda/consulta reciben el capaId directo del cliente, así que sin esta validación un
- * geovisor podría exponer CUALQUIER capa de su conexión GeoServer (incluida la de comunidades
- * étnicas) con solo conocer o adivinar su id, saltándose por completo la curaduría que el
- * catálogo sí aplica.
+ * workspaces_geoserver), pero aplicada a un capaId puntual -- los proxies WMS/leyenda/consulta
+ * reciben el capaId directo del cliente, así que sin esta validación un geovisor podría exponer
+ * CUALQUIER capa de su conexión GeoServer con solo conocer o adivinar su id, saltándose por
+ * completo la curaduría que el catálogo sí aplica.
  *
- * Orden de reglas (la exclusión de seguridad SIEMPRE va primero, capasSeleccionadas no la
- * puede saltar):
- *   1. Workspace en WORKSPACES_SIEMPRE_EXCLUIDOS → nunca, pase lo que pase.
+ * Orden de reglas:
+ *   1. Reserva de un geovisor hermano más restrictivo en la misma conexión → nunca.
  *   2. capasSeleccionadas no vacío → allow-list exacta por capa, sin importar el workspace
  *      (esto es lo que permite mezclar capas de temas distintos en un mismo geovisor). Con
  *      incluirCapasNuevas, además se admite cualquier capa de los workspaces ya usados -- así una
@@ -114,7 +106,6 @@ function capaPermitidaEnGeovisor(
   lineaBaseCapasNuevas = SIN_LINEA_BASE,
 ) {
   const workspace = workspaceDeCapa(capaId);
-  if (WORKSPACES_SIEMPRE_EXCLUIDOS.includes(workspace)) return false;
   // Reserva explícita de un hermano más restrictivo: gana siempre, sin
   // importar cómo esté configurado este geovisor (capasSeleccionadas o
   // comportamiento legado incluidos).
@@ -423,8 +414,7 @@ function agruparPorTema(capas, inventario) {
 
 /**
  * Catálogo de UN geovisor: descubre en vivo contra su conexión GeoServer y filtra con la misma regla que
- * capaPermitidaEnGeovisor (capas_seleccionadas, o en su defecto workspaces_geoserver, más la exclusión de seguridad
- * fija). Devuelve `temas` (misma forma de siempre; cada capa suma, si el inventario sincronizado las tiene, titulo,
+ * capaPermitidaEnGeovisor (capas_seleccionadas, o en su defecto workspaces_geoserver). Devuelve `temas` (misma forma de siempre; cada capa suma, si el inventario sincronizado las tiene, titulo,
  * resumen, palabrasClave y estiloDefecto) y `grupos` de capas, que solo incluyen los que tienen TODAS sus capas permitidas.
  * Espejo de catalogoCapas.ts de producto6, adaptado a "un geovisor entre varios" en vez de "la única instalación".
  */
@@ -448,7 +438,7 @@ export async function obtenerCatalogoCompletoDeGeovisor(slug, user) {
     ? resolverGruposVisibles({
       grupos: inventario.grupos,
       capasPermitidas: capas,
-      espaciosExcluidos: WORKSPACES_SIEMPRE_EXCLUIDOS,
+      espaciosExcluidos: [],
       temaDeEspacio: (espacio) => temaDesdeWorkspace(espacio).id,
     })
     : [];
@@ -476,9 +466,7 @@ export async function listarWorkspacesDeConexion(conexionId) {
 
   const descubiertas = [...vectoriales, ...raster];
   const nuevas = await obtenerCapasNuevas(conexionId, descubiertas.map((capa) => capa.id));
-  const capas = descubiertas
-    .filter((capa) => !WORKSPACES_SIEMPRE_EXCLUIDOS.includes(workspaceDeCapa(capa.id)))
-    .map((capa) => ({ ...capa, nueva: nuevas.has(capa.id) }));
+  const capas = descubiertas.map((capa) => ({ ...capa, nueva: nuevas.has(capa.id) }));
 
   // `id` es el workspace CRUDO de GeoServer (ej. "t_20_hidrologia"), el mismo valor que
   // geovisor.workspacesGeoserver guarda y que capaPermitidaEnGeovisor compara -- no el id de tema

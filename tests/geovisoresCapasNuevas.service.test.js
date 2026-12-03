@@ -47,7 +47,7 @@ function filaGeovisor(overrides = {}) {
 }
 
 // Lo que GeoServer publica HOY: una capa nueva (fallas) en el mismo tema que la ya elegida,
-// otra de un tema distinto, y una de comunidades étnicas que nunca debe salir.
+// otra de un tema distinto, y una de comunidades étnicas que solo sale si el geovisor la pide.
 const CAPAS_VECTORIALES = [
   { id: 't_15_geologia:unidades' },
   { id: 't_15_geologia:fallas' },
@@ -125,7 +125,7 @@ describe('obtenerCatalogoDeGeovisor — capas nuevas de GeoServer', () => {
     expect(idsDelCatalogo(temas)).toContain('t_20_hidrologia:cuencas');
   });
 
-  it('la exclusión de comunidades étnicas manda aunque incluir_capas_nuevas esté activo', async () => {
+  it('las comunidades étnicas salen cuando el geovisor las pide, con incluir_capas_nuevas activo', async () => {
     vi.mocked(query).mockResolvedValueOnce({
       rows: [filaGeovisor({
         incluir_capas_nuevas: true,
@@ -135,7 +135,7 @@ describe('obtenerCatalogoDeGeovisor — capas nuevas de GeoServer', () => {
 
     const temas = await obtenerCatalogoDeGeovisor('mezcla', null);
 
-    expect(idsDelCatalogo(temas)).toEqual([]);
+    expect(idsDelCatalogo(temas)).toEqual(['t_32_areas_reglamentacion_especial:resguardos']);
   });
 });
 
