@@ -20,6 +20,9 @@ vi.mock('../src/modules/analitica/analitica.service.js', () => ({
   getEmbudos: vi.fn(),
   getFlujoNavegacion: vi.fn(),
   getComparativa: vi.fn(),
+  getPermanencia: vi.fn(),
+  getActividadHoraria: vi.fn(),
+  getRecursosPorEvento: vi.fn(),
 }));
 
 // query() aquí solo lo consume requireModulo (tienePermisoModulo) — el
@@ -117,6 +120,36 @@ describe('Rutas /api/analitica — auth guards', () => {
       .send({ sessionId: '11111111-1111-4111-8111-111111111111', nombre: 'descarga_mapa', recurso: 'rio-atrato' });
     expect(res.status).toBe(204);
     expect(analiticaService.registrarEvento).toHaveBeenCalledWith(expect.objectContaining({ nombre: 'descarga_mapa' }));
+  });
+
+  it('POST /api/analitica/evento → 204 con la permanencia y su valor en segundos', async () => {
+    analiticaService.registrarEvento.mockResolvedValue(true);
+    const res = await request(app).post('/api/analitica/evento')
+      .send({ sessionId: '11111111-1111-4111-8111-111111111111', nombre: 'permanencia', ruta: '/mapas', valor: 75 });
+    expect(res.status).toBe(204);
+    expect(analiticaService.registrarEvento).toHaveBeenCalledWith(expect.objectContaining({ nombre: 'permanencia', valor: 75 }));
+  });
+
+  it.each([-1, 86_401, 1.5, 'mucho'])('POST /api/analitica/evento → 400 con un valor inválido (%s)', async (valor) => {
+    const res = await request(app).post('/api/analitica/evento')
+      .send({ sessionId: '11111111-1111-4111-8111-111111111111', nombre: 'permanencia', ruta: '/mapas', valor });
+    expect(res.status).toBe(400);
+    expect(analiticaService.registrarEvento).not.toHaveBeenCalled();
+  });
+
+  it.each(['permanencia', 'actividad-horaria', 'recursos-por-evento'])('GET /api/analitica/%s → 401 sin token', async (ruta) => {
+    expect((await request(app).get(`/api/analitica/${ruta}`)).status).toBe(401);
+  });
+
+  it('GET de permanencia, actividad horaria y recursos por evento → 200 con token admin_sig', async () => {
+    analiticaService.getPermanencia.mockResolvedValue({ paginas: [], sesiones: {} });
+    analiticaService.getActividadHoraria.mockResolvedValue({ celdas: [] });
+    analiticaService.getRecursosPorEvento.mockResolvedValue({ eventos: {} });
+    const cabecera = { Authorization: `Bearer ${adminToken}` };
+    for (const ruta of ['permanencia', 'actividad-horaria', 'recursos-por-evento']) {
+      const res = await request(app).get(`/api/analitica/${ruta}`).set(cabecera);
+      expect(res.status).toBe(200);
+    }
   });
 
   it('POST /api/analitica/evento → 400 con un nombre fuera del catálogo', async () => {

@@ -64,12 +64,12 @@ async function escribirPageviews(pageviews) {
 /** Solo se guardan los eventos de sesiones que existen y no son bots (mismo criterio que el camino directo). */
 async function escribirEventos(eventos) {
   const { texto, parametros } = valoresMultifila(eventos.map((e) => [
-    e.sessionId, e.nombre, e.recurso ?? null, e.ruta ?? null, e.creadoEn,
+    e.sessionId, e.nombre, e.recurso ?? null, e.ruta ?? null, e.valor ?? null, e.creadoEn,
   ]));
   await query(
-    `INSERT INTO analytics_eventos (session_id, nombre, recurso, ruta, creado_en)
-     SELECT v.session_id::uuid, v.nombre, v.recurso, v.ruta, v.creado_en::timestamptz
-     FROM (VALUES ${texto}) AS v(session_id, nombre, recurso, ruta, creado_en)
+    `INSERT INTO analytics_eventos (session_id, nombre, recurso, ruta, valor, creado_en)
+     SELECT v.session_id::uuid, v.nombre, v.recurso, v.ruta, v.valor::int, v.creado_en::timestamptz
+     FROM (VALUES ${texto}) AS v(session_id, nombre, recurso, ruta, valor, creado_en)
      JOIN analytics_sessions s ON s.id = v.session_id::uuid AND s.es_bot = false`,
     parametros.map((p) => (p instanceof Date ? p.toISOString() : p)),
   );

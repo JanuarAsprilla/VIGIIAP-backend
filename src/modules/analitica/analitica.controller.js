@@ -45,6 +45,7 @@ const eventoSchema = z.object({
   nombre: z.enum(EVENTOS_PERMITIDOS),
   recurso: z.string().max(200).nullable().optional(),
   ruta: rutaSchema.nullable().optional(),
+  valor: z.number().int().min(0).max(86_400).nullable().optional(),
 });
 
 export async function evento(req, res, next) {
@@ -127,5 +128,23 @@ export async function ubicaciones(req, res, next) {
 export async function sesionesRecientes(_req, res, next) {
   try {
     res.json(await analiticaService.getSesionesRecientes());
+  } catch (err) { next(err); }
+}
+
+export async function permanencia(req, res, next) {
+  try {
+    res.json(await analiticaService.getPermanencia(rangoFechas(req)));
+  } catch (err) { next(err); }
+}
+
+export async function actividadHoraria(req, res, next) {
+  try {
+    res.json(await analiticaService.getActividadHoraria(rangoFechas(req)));
+  } catch (err) { next(err); }
+}
+
+export async function recursosPorEvento(req, res, next) {
+  try {
+    res.json(await analiticaService.getRecursosPorEvento(rangoFechas(req)));
   } catch (err) { next(err); }
 }
