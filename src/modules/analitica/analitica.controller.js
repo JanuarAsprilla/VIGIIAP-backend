@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import * as analiticaService from './analitica.service.js';
 import { EVENTOS_PERMITIDOS } from './eventos.js';
-import { getHistorial } from './historial.js';
+import { getHistorial, instanteDeFecha } from './historial.js';
 
 const rutaSchema = z.string().min(1).max(300);
 const pageviewSchema = z.object({
@@ -150,9 +150,9 @@ const agruparSchema = z.enum(['dia', 'semana', 'mes', 'anio']).default('mes');
 export async function historial(req, res, next) {
   try {
     const agrupar = agruparSchema.safeParse(req.query.agrupar);
-    const hasta = req.query.hasta ? new Date(req.query.hasta) : new Date();
+    const hasta = req.query.hasta ? instanteDeFecha(String(req.query.hasta), true) : new Date();
     const desde = req.query.desde
-      ? new Date(req.query.desde)
+      ? instanteDeFecha(String(req.query.desde))
       : new Date(hasta.getTime() - DIAS_HISTORIAL_POR_DEFECTO * 24 * 60 * 60 * 1000);
     if (!agrupar.success || Number.isNaN(desde.getTime()) || Number.isNaN(hasta.getTime()) || desde > hasta) {
       return res.status(400).json({ error: 'Rango de fechas o agrupación no válidos' });
