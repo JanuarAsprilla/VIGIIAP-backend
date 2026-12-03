@@ -306,19 +306,20 @@ async function calcularUbicaciones({ desde, hasta, limit = 40 }) {
 }
 
 export { EVENTOS_PERMITIDOS } from './eventos.js';
+export { getPermanencia, getActividadHoraria, getRecursosPorEvento } from './uso.js';
 
 /** Guarda un evento de una sesión existente. Devuelve false si se descarta (sesión inexistente o bot). */
-export async function registrarEvento({ sessionId, nombre, recurso = null, ruta = null }) {
+export async function registrarEvento({ sessionId, nombre, recurso = null, ruta = null, valor = null }) {
   if (colaActiva()) {
     return obtenerCola().encolar({
-      tipo: 'evento', sessionId, nombre, recurso: redactarTexto(recurso), ruta: redactarRuta(ruta), creadoEn: new Date(),
+      tipo: 'evento', sessionId, nombre, recurso: redactarTexto(recurso), ruta: redactarRuta(ruta), valor, creadoEn: new Date(),
     });
   }
   const { rows } = await query('SELECT es_bot FROM analytics_sessions WHERE id = $1', [sessionId]);
   if (!rows.length || rows[0].es_bot) return false;
   await query(
-    'INSERT INTO analytics_eventos (session_id, nombre, recurso, ruta) VALUES ($1, $2, $3, $4)',
-    [sessionId, nombre, redactarTexto(recurso), redactarRuta(ruta)],
+    'INSERT INTO analytics_eventos (session_id, nombre, recurso, ruta, valor) VALUES ($1, $2, $3, $4, $5)',
+    [sessionId, nombre, redactarTexto(recurso), redactarRuta(ruta), valor],
   );
   return true;
 }
@@ -329,7 +330,7 @@ export async function getEventosTop({ desde, hasta, limit = 20 }) {
     `SELECT e.nombre, COUNT(*)::int AS total, COUNT(DISTINCT e.session_id)::int AS sesiones
      FROM analytics_eventos e
      JOIN analytics_sessions s ON s.id = e.session_id
-     WHERE e.creado_en BETWEEN $1 AND $2 AND s.es_bot = false
+     WHERE e.creado_en BETWEEN $1 AND $2 AND s.es_bot = false AND e.nombre <> 'permanencia'
      GROUP BY e.nombre ORDER BY total DESC`,
     [desde, hasta],
   );
@@ -337,7 +338,7 @@ export async function getEventosTop({ desde, hasta, limit = 20 }) {
     `SELECT e.nombre, e.recurso, COUNT(*)::int AS total
      FROM analytics_eventos e
      JOIN analytics_sessions s ON s.id = e.session_id
-     WHERE e.creado_en BETWEEN $1 AND $2 AND s.es_bot = false AND e.recurso IS NOT NULL
+     WHERE e.creado_en BETWEEN $1 AND $2 AND s.es_bot = false AND e.recurso IS NOT NULL AND e.nombre <> 'permanencia'
      GROUP BY e.nombre, e.recurso ORDER BY total DESC LIMIT $3`,
     [desde, hasta, limit],
   );
