@@ -100,7 +100,7 @@ describe('analitica por lotes (ANALITICA_COLA=true)', () => {
     query.mockResolvedValue({ rows: [] });
     await svc.vaciarColaAnalitica();
     const [, params] = buscar(/INSERT INTO analytics_eventos/);
-    expect(params.filter((_, i) => i % 5 === 2)).toEqual(['r2', 'r3', 'r4']);
+    expect(params.filter((_, i) => i % 6 === 2)).toEqual(['r2', 'r3', 'r4']);
   });
 });
 
