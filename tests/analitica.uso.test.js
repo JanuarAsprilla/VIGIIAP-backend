@@ -16,14 +16,14 @@ beforeEach(() => vi.resetAllMocks());
 describe('analitica.uso → getPermanencia()', () => {
   it('devuelve el tiempo activo por página y el resumen por sesión, sin bots', async () => {
     query.mockResolvedValueOnce({ rows: [
-      { ruta: '/geovisores/poblacion', mediciones: 40, promedio_seg: 215, mediana_seg: 120, total_seg: 8600 },
+      { ruta: '/geovisores/poblacion', sesiones: 40, promedio_seg: 215, mediana_seg: 120, total_seg: 8600 },
     ] });
     query.mockResolvedValueOnce({ rows: [{ sesiones: 100, con_medicion: 80, activo_prom_seg: 95, con_interaccion: 64 }] });
 
     const r = await getPermanencia(RANGO);
 
     expect(r.paginas).toEqual([
-      { ruta: '/geovisores/poblacion', mediciones: 40, promedioSeg: 215, medianaSeg: 120, totalSeg: 8600 },
+      { ruta: '/geovisores/poblacion', sesiones: 40, promedioSeg: 215, medianaSeg: 120, totalSeg: 8600 },
     ]);
     expect(r.sesiones).toEqual({ total: 100, conMedicion: 80, tiempoActivoPromSeg: 95, tasaInteraccionPct: 64 });
     expect(query.mock.calls[0][0]).toMatch(/nombre = 'permanencia'/);
