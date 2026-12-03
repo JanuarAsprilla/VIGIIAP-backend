@@ -1,0 +1,81 @@
+name: Diagnóstico del servidor 9 (temporal, solo lectura, salida cifrada)
+
+# Flujo TEMPORAL: se borra al terminar. Ejecuta comandos de solo lectura en el servidor y cifra TODA la salida con un
+# certificado público antes de imprimirla, porque los registros de este repositorio son públicos. Solo se ejecuta
+# para el dueño y únicamente cuando cambia este mismo archivo.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/diagnostico-servidor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desde_servidor:
+    name: Mecanismos de arranque y recuperación
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Revisar contenedores, enrutamiento y datos y cifrar la salida
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 6m
+          script: |
+            t=$(mktemp)
+            cat > "$t" <<'CERT'
+            -----BEGIN CERTIFICATE-----
+            MIIDujCCAiICCQDxXtj2shK/sTANBgkqhkiG9w0BAQsFADAfMR0wGwYDVQQDDBRk
+            aWFnbm9zdGljby10ZW1wb3JhbDAeFw0yNjEyMDMxNDM0MTVaFw0yNjEyMDYxNDM0
+            MTVaMB8xHTAbBgNVBAMMFGRpYWdub3N0aWNvLXRlbXBvcmFsMIIBojANBgkqhkiG
+            9w0BAQEFAAOCAY8AMIIBigKCAYEAxmvFxEyNx50ba/O28J9u0pHhyqBoh1f+s65+
+            splv9KEygeCUCoR6agVWqfK9ocIZnq83EnQwk+bSZYLNpMnErzCFpG983tB5nrp/
+            DDEv7oooeKRMzzJG0wD63hVSmgH687sU0xcKcfrKwe2ubWPRa6OI5ajWhYr/F61i
+            zCQhNI2OA3uPgrG0xmklwip8euwvLdjfpyVsL0AQ4I0oSxOEL9QYQi19ZLphdjDk
+            EjBc03QpJqBesDWA7CM6OY5ncRdCPNsUSxr2q/f8OLtYezXCEieHMN9ytaLcddJ6
+            Eb7YnSUHXQypHtlBdtrRBsCctkpUyYJ33GWrYqIuUPafSF4b7/AMkHx5YzaOrcQa
+            l1JYCrn95jr7dGhPzEE5w8VObxEIMjmpoSRYeBP24XzFd3KFg1ICS2bwAM7KnGCK
+            B2YchED1Vf35Ty0gXdRojsu0tjPKWH7YAxt1tdfQUu3LphtddhTNWMTsE92rKSD4
+            cK0vQ7ojuNHt07hpz6H6lzW31v/FAgMBAAEwDQYJKoZIhvcNAQELBQADggGBADiG
+            R0oMXIxNjyanRRLRZGHMN1hPhAOOgRSy3YIID9tb3coU5vk041g5+3LUu6ZDTV9O
+            s+0zjQ+IfEYHY5+yurTxHraIwnDpBnO6kDh7l+RE/tWKq7KP+DUyAHV6PRm4q9qD
+            ZVHDv93/EAdm2F9mQK5IPSYK4vv1VMNLFRUJiRjXbWr761erjf77Zf+LTmp8dYTJ
+            C+VAOakSYS+i2bzTbckEk2EvXEC/wIuwU/MRC/yszodpNiU/rPxn4Foyfebs/X5J
+            AstR/hC6zy24kklS7YMeCDq3puebpAd00jBRmp6jMEUnW/l3yiLkehMI8vblAFq8
+            S14EtjpS5MsyXNOUDH2BezFUnjkDo7MbIY4lcgEHaORu6dnAOLnzR8doLMlRM3ce
+            wVlQhpa+MhS1097C+d6qsLMcfn7Y916oIMchR695vxcxTawtB0dRGark9nEMHbRP
+            JtgDjvzweGqclXVqjRya4bYGhkgrrLFbDPKi1Q4+ZKOo/E0hEdK8JjOEtREw+w==
+            -----END CERTIFICATE-----
+            CERT
+            {
+              seccion() { printf '\n===== %s =====\n' "$1"; }
+              BD=vigiiap_postgres
+              psql_en() { docker exec -i "$BD" sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" -At -F " | "'; }
+
+              seccion "Arranque del servidor: docker, containerd"
+              systemctl is-enabled docker containerd 2>&1; systemctl is-active docker 2>&1
+              uptime -s; last -x reboot shutdown 2>/dev/null | head -6
+
+              seccion "Politica de reinicio y salud de cada contenedor"
+              for c in $(docker ps -aq); do docker inspect "$c" --format '{{.Name}} reinicio={{.HostConfig.RestartPolicy.Name}} salud={{if .State.Health}}{{.State.Health.Status}}{{else}}sin-healthcheck{{end}} redes={{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'; done
+
+              seccion "Quien levanta cada contenedor (etiquetas de compose)"
+              for c in $(docker ps -aq); do docker inspect "$c" --format '{{.Name}} proyecto={{index .Config.Labels "com.docker.compose.project"}} archivo={{index .Config.Labels "com.docker.compose.project.config_files"}}'; done
+
+              seccion "Tareas programadas: cron y timers"
+              crontab -l 2>&1 | grep -v '^#' | head -15
+              ls /etc/cron.d 2>/dev/null; systemctl list-timers --no-pager 2>/dev/null | head -12
+
+              seccion "Servicios propios de systemd relacionados"
+              systemctl list-unit-files --no-pager 2>/dev/null | grep -iE 'vigiiap|pamas|nginx|watch|compose|deploy' | head
+
+              seccion "Carpetas de despliegue y redes"
+              ls -la /opt /srv /root 2>/dev/null | grep -iE 'vigiiap|pamas|mapas|nginx|deploy|compose' | head -15
+              docker network ls --format '{{.Name}} {{.Driver}}'
+            } 2>&1 | openssl smime -encrypt -aes256 -binary -outform PEM "$t"
+            rm -f "$t"
