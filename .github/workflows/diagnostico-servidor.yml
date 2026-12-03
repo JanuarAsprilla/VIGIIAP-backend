@@ -1,0 +1,93 @@
+name: Corrección del proxy 8 (temporal, con copia y reversión, salida cifrada)
+
+# Flujo TEMPORAL: se borra al terminar. Cambia el destino de vigiiap.iiap.org.co en el nginx de los puertos 80/443
+# de vigiiap_frontend a vigiiap_nginx, con copia de seguridad, nginx -t y reversión automática. Salida cifrada.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/diagnostico-servidor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  corregir_proxy:
+    name: Corregir destino del proxy
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Aplicar el cambio, verificar y cifrar la salida
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 6m
+          script: |
+            t=$(mktemp)
+            cat > "$t" <<'CERT'
+            -----BEGIN CERTIFICATE-----
+            MIIDujCCAiICCQC9pm2IDu8xZzANBgkqhkiG9w0BAQsFADAfMR0wGwYDVQQDDBRk
+            aWFnbm9zdGljby10ZW1wb3JhbDAeFw0yNjEyMDMxNDIyNDJaFw0yNjEyMDYxNDIy
+            NDJaMB8xHTAbBgNVBAMMFGRpYWdub3N0aWNvLXRlbXBvcmFsMIIBojANBgkqhkiG
+            9w0BAQEFAAOCAY8AMIIBigKCAYEAtozAYuoZoFfQLVsCEz2CrxczJuwvC6sJW2bS
+            t+THH0fYR/VdJau6SmhNczeac0s+w03TrupyAr4zerY2TNaZ+6MKii2Wp8VpSPJA
+            ROT6VHyyGKGqtIYReT/qPNPvm3caJhd3pqBKdTjgpZ6/jJw4Fi3duV4Sgs8TPW0l
+            rMeHwTyPdBZjoRihfU110nufiyUo4lpx9FIho8Hzh3CuwAyg4ffDqW107w7Rxo8V
+            L15vXTC8pxsJJUvU5uBjlNaGSTtuZSH/SwWF0gYGYtnBBxi5bTBcaAxYWnw7TV4l
+            GESnJyutUcIJ/O0nS0Pfm0jFImmdVfiicE7eISGn//4BE3vvoMlUZUuQolh9C57o
+            OkDJCQUnseR7fTkEQAJIF4iS7lnpAanFUwfAqXk0K8vzhpgtPHwqfI/6n70bmUT+
+            9nkEURvbzHr9HH3K9GvGH3Wa6WWDbJ3iI2+ja6pzGMkdik9hNuaPnG0OcxSzXHAW
+            6yC5HfjItEd9owT+2bDyxMGO6xjjAgMBAAEwDQYJKoZIhvcNAQELBQADggGBACSG
+            kwVyXWr0FHuCLjb/27kKPyvpAwmNJiSQXO5eNQwbMxqYQjQz+6uc9Davloz2OFID
+            UN0t1BzUuvs+JT1vmNGEHmZFfoshOtlE6vK7VuBz14JAyx+uOuVrfo7q+7MtSI2P
+            W4lKhdiyJufnnsYucB9dYykBePpLSZc65733TTMTbvrypUDjQ+/h3MNA2QyFefGT
+            KpPX056qbA1zBF83Zdt1XVMb2rg1itrulkfxTvtLM23OXOHZ4YGV550jvozd0GM6
+            AkK1xq91JQ7De9XxuIg485sis8HD3pKKRGkiCKT7TH/L09ZpfPPVNrsogrKLFOkp
+            Xqn0tAnNDhLksE8l7kC48ZuHDqTocPjhCv3axQVmbvg73masB2CR6XNHlTAvQhM1
+            QE7xI817QFpRbCBV4zChZyCTG96Od7DolaKLwNMcDKjqooWanlVJDhaZHG4BWn1B
+            3Z3iER1v6leTLSmmouj771yUlxZ1rKfmamXy4ABlhLOJyeVAYxBksB39HEZJWw==
+            -----END CERTIFICATE-----
+            CERT
+            {
+              d=/var/lib/docker/volumes/nginx-conf/_data
+              viejo='proxy_pass http://vigiiap_frontend:80;'
+              f=$(grep -rlF "$viejo" "$d" 2>/dev/null)
+              if [ -z "$f" ] || [ "$(echo "$f" | wc -l)" != 1 ]; then echo "ABORTA: archivos con el destino viejo: [$f]"; exit 0; fi
+              n=$(grep -cF "$viejo" "$f")
+              if [ "$n" != 1 ]; then echo "ABORTA: coincidencias=$n en $f"; exit 0; fi
+              cp -p "$f" "$f.bak-20261203" && echo "copia: $f.bak-20261203"
+              l=$(grep -nF "$viejo" "$f" | cut -d: -f1)
+              echo "== ANTES (linea $l)"; sed -n "$((l-6)),$((l+10))p" "$f"
+
+              sed -i "${l}s#http://vigiiap_frontend:80;#http://vigiiap_nginx:80;#" "$f"
+              ventana=$(sed -n "$((l-8)),$((l+10))p" "$f")
+              tmp=$(mktemp)
+              echo "$ventana" | grep -q 'proxy_set_header Host' || printf '          proxy_set_header Host $host;\n' >> "$tmp"
+              echo "$ventana" | grep -q 'proxy_set_header X-Real-IP' || printf '          proxy_set_header X-Real-IP $remote_addr;\n' >> "$tmp"
+              echo "$ventana" | grep -q 'proxy_set_header X-Forwarded-For' || printf '          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n' >> "$tmp"
+              echo "$ventana" | grep -q 'proxy_set_header X-Forwarded-Proto' || printf '          proxy_set_header X-Forwarded-Proto $scheme;\n' >> "$tmp"
+              [ -s "$tmp" ] && sed -i "${l}r $tmp" "$f"
+              rm -f "$tmp"
+              echo "== DESPUES"; sed -n "$((l-6)),$((l+14))p" "$f"
+
+              revertir() { cp -p "$f.bak-20261203" "$f"; docker exec nginx nginx -t 2>&1 | tail -2; docker exec nginx nginx -s reload; echo "REVERTIDO: $1"; }
+              if ! docker exec nginx nginx -t 2>&1 | tail -3; then revertir "nginx -t fallo"; exit 0; fi
+              docker exec nginx nginx -s reload && echo "recargado"
+              sleep 3
+              ok=1
+              for ruta in /health /health/ready /api/v1/public/configuracion "/api/v1/mapas?limit=1"; do
+                r=$(curl -sk -o /tmp/dg_c -m 10 -w "%{http_code} %{content_type}" --resolve vigiiap.iiap.org.co:443:127.0.0.1 "https://vigiiap.iiap.org.co$ruta")
+                echo "443 $ruta -> $r"
+                case "$r" in 200*json*) ;; *) ok=0 ;; esac
+              done
+              r=$(curl -sk -o /dev/null -m 10 -w "%{http_code} %{content_type}" --resolve vigiiap.iiap.org.co:443:127.0.0.1 https://vigiiap.iiap.org.co/)
+              echo "443 / -> $r"; case "$r" in 200*html*) ;; *) ok=0 ;; esac
+              r=$(curl -sk -o /dev/null -m 15 -w "%{http_code}" --resolve geo.siatpc.co:443:127.0.0.1 "https://geo.siatpc.co/geoserver/wms?service=WMS&request=GetCapabilities")
+              echo "geo.siatpc.co WMS -> $r"; [ "$r" = 200 ] || ok=0
+              rm -f /tmp/dg_c
+              if [ "$ok" = 1 ]; then echo "RESULTADO: OK"; else revertir "verificacion fallo"; fi
+            } 2>&1 | openssl smime -encrypt -aes256 -binary -outform PEM "$t"
+            rm -f "$t"
