@@ -24,7 +24,7 @@ Si falla **dos veces seguidas** (para no reaccionar a un parpadeo), repara de fo
 1. **Pila interna caída:** arranca lo que esté apagado en orden (PostgreSQL, Valkey, MinIO, backend, frontend, nginx de VIGIIAP); si no responde, reinicia backend y nginx de VIGIIAP.
 2. **Proxy de entrada mal enrutado:** arranca el contenedor `nginx` si está apagado; si la configuración de `vigiiap.iiap.org.co` difiere de la **copia de referencia**, la restaura, valida con `nginx -t` y recarga (si la prueba falla, deja la anterior).
 
-Solo toca el archivo de VIGIIAP del proxy; no modifica los otros sitios que atiende (`geo.siatpc.co`). Avisa por webhook si `VIGILANTE_AVISO_URL` está definida en `/etc/default/vigiiap-vigilante`, y registra todo en el diario del sistema (`journalctl -t vigiiap-vigilante`).
+Solo toca el archivo de VIGIIAP del proxy; no modifica los otros sitios que atiende (`geo.siatpc.co`). Avisa **por correo** a los super administradores activos (usa el SMTP del propio backend; si el backend está caído, el aviso queda en cola y sale al volver, con la hora en que empezó la caída), por webhook si `VIGILANTE_AVISO_URL` está definida, y puede sumar destinatarios con `VIGILANTE_CORREOS` en `/etc/default/vigiiap-vigilante`. Registra todo en el diario del sistema (`journalctl -t vigiiap-vigilante`).
 
 ### Instalación (una vez, como root)
 

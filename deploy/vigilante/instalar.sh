@@ -9,9 +9,11 @@ VIVO="${1:-/var/lib/docker/volumes/nginx-conf/_data/${HOST}.conf}"
 ORO="${DIR}/proxy/${HOST}.conf.oro"
 
 install -m 0755 "$AQUI/vigilante.sh" /usr/local/sbin/vigiiap-vigilante
+install -d -m 0755 /usr/local/lib/vigiiap-vigilante /var/lib/vigiiap-vigilante/pendientes
+install -m 0644 "$AQUI/avisar-correo.mjs" /usr/local/lib/vigiiap-vigilante/avisar-correo.mjs
 install -m 0644 "$AQUI/vigiiap-vigilante.service" /etc/systemd/system/vigiiap-vigilante.service
 install -m 0644 "$AQUI/vigiiap-vigilante.timer" /etc/systemd/system/vigiiap-vigilante.timer
-[ -f /etc/default/vigiiap-vigilante ] || printf '# VIGILANTE_AVISO_URL=https://...  (webhook opcional para avisos)\n' > /etc/default/vigiiap-vigilante
+[ -f /etc/default/vigiiap-vigilante ] || printf '# Los avisos por correo salen solos a los super administradores. Opcional:\n# VIGILANTE_CORREOS=otro@dominio,otro2@dominio\n# VIGILANTE_AVISO_URL=https://...  (webhook)\n' > /etc/default/vigiiap-vigilante
 
 # Copia de referencia del proxy: solo se crea si hoy el sitio responde bien y no existe ya.
 if [ ! -f "$ORO" ] && [ -f "$VIVO" ]; then
