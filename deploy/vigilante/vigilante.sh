@@ -14,18 +14,46 @@ AVISO_URL="${VIGILANTE_AVISO_URL:-}"
 FALLOS_PARA_REPARAR="${VIGILANTE_FALLOS_PARA_REPARAR:-2}"
 ESPERA_ENTRE_REPARACIONES_S="${VIGILANTE_ESPERA_S:-300}"
 SIMULAR="${VIGILANTE_SIMULAR:-0}"
+PERSISTENTE="${VIGILANTE_PERSISTENTE:-/var/lib/vigiiap-vigilante}"
+PENDIENTES="${PERSISTENTE}/pendientes"
+AVISAR_MJS="${VIGILANTE_AVISAR_MJS:-/usr/local/lib/vigiiap-vigilante/avisar-correo.mjs}"
+MAX_PENDIENTES=20
 
 # Orden de arranque: datos primero, después la aplicación, al final lo que la expone.
 ORDEN_ARRANQUE=(vigiiap_postgres vigiiap_valkey vigiiap_minio vigiiap_backend vigiiap_frontend vigiiap_nginx)
 
-mkdir -p "$ESTADO"
+mkdir -p "$ESTADO" "$PENDIENTES"
 
 log() { logger -t vigiiap-vigilante -- "$*" 2>/dev/null || true; printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
+# Correo por el SMTP del propio backend, a los super administradores activos. Sin backend queda en cola.
+enviar_correo() {
+  [ -f "$AVISAR_MJS" ] && corriendo vigiiap_backend || return 1
+  [ "$SIMULAR" = 1 ] && { log "SIMULACIÓN: correo «$1»"; return 0; }
+  VIGILANTE_ASUNTO="VIGIIAP: ${1%%$'\n'*}" VIGILANTE_TEXTO="$1" VIGILANTE_CORREOS="${VIGILANTE_CORREOS:-}" \
+    docker exec -i -e VIGILANTE_ASUNTO -e VIGILANTE_TEXTO -e VIGILANTE_CORREOS vigiiap_backend \
+    node --input-type=module < "$AVISAR_MJS" >/dev/null 2>&1
+}
+
+enviar_pendientes() {
+  local f
+  for f in "$PENDIENTES"/*; do
+    [ -f "$f" ] || continue
+    if enviar_correo "$(cat "$f")"; then rm -f "$f"; else break; fi
+  done
+}
+
 avisar() {
-  [ -n "$AVISO_URL" ] || return 0
-  curl -s -m 10 -H 'Content-Type: application/json' \
-    -d "{\"text\":\"VIGIIAP vigilante: $1\"}" "$AVISO_URL" >/dev/null 2>&1 || true
+  local mensaje; mensaje="${1//\\n/$'\n'}"
+  if [ -n "$AVISO_URL" ] && [ "$SIMULAR" != 1 ]; then
+    curl -s -m 10 -H 'Content-Type: application/json' \
+      -d "{\"text\":\"VIGIIAP vigilante: ${mensaje//$'\n'/ }\"}" "$AVISO_URL" >/dev/null 2>&1 || true
+  fi
+  [ "$SIMULAR" = 1 ] || { printf '%s\n' "$mensaje" > "$PENDIENTES/$(date +%s%N)"; }
+  enviar_pendientes
+  local sobran; sobran=$(( $(find "$PENDIENTES" -type f | wc -l) - MAX_PENDIENTES ))
+  [ "$sobran" -gt 0 ] && find "$PENDIENTES" -type f | sort | head -n "$sobran" | while read -r v; do rm -f "$v"; done
+  return 0
 }
 
 ejecutar() {
@@ -94,23 +122,29 @@ puede_reparar() {
 fallos=0; [ -f "$ESTADO/fallos" ] && fallos="$(cat "$ESTADO/fallos")"
 
 if sano_interno && sano_borde; then
-  if [ "$fallos" -ge "$FALLOS_PARA_REPARAR" ]; then log "recuperado: la plataforma responde de nuevo"; avisar "recuperada, responde de nuevo"; fi
-  echo 0 > "$ESTADO/fallos"
+  if [ "$fallos" -ge "$FALLOS_PARA_REPARAR" ]; then
+    log "recuperado: la plataforma responde de nuevo"
+    avisar "VIGIIAP recuperada
+Responde de nuevo a las $(date -u +%H:%M) UTC. La caída empezó a las $(cat "$PERSISTENTE/caida_desde" 2>/dev/null || echo '?') UTC."
+  fi
+  echo 0 > "$ESTADO/fallos"; rm -f "$PERSISTENTE/caida_desde"
+  enviar_pendientes
   exit 0
 fi
 
 fallos=$((fallos + 1)); echo "$fallos" > "$ESTADO/fallos"
+[ "$fallos" -eq 1 ] && date -u +%H:%M > "$PERSISTENTE/caida_desde"
 if sano_interno; then fallo="el proxy de entrada no enruta bien (el API no llega al backend)"; else fallo="la pila interna no responde"; fi
 log "fallo $fallos: $fallo"
 [ "$fallos" -ge "$FALLOS_PARA_REPARAR" ] || exit 1
-[ "$fallos" -eq "$FALLOS_PARA_REPARAR" ] && avisar "caída detectada: $fallo; intentando reparar"
+[ "$fallos" -eq "$FALLOS_PARA_REPARAR" ] && avisar "VIGIIAP caída detectada\n$fallo.\nEmpezó a las $(cat "$PERSISTENTE/caida_desde" 2>/dev/null || echo '?') UTC; el vigilante intenta repararla."
 puede_reparar || { log "reparación reciente; se espera"; exit 1; }
 date +%s > "$ESTADO/ultima_reparacion"
 
 if ! sano_interno; then
-  levantar_pila || { log "no se pudo levantar la pila; hace falta intervención"; avisar "NO se pudo levantar la pila, hace falta intervención"; exit 2; }
+  levantar_pila || { log "no se pudo levantar la pila; hace falta intervención"; avisar "VIGIIAP necesita intervención\nNo se pudo levantar la pila (base de datos, backend o nginx). Revisar el servidor."; exit 2; }
 fi
 if ! sano_borde; then
-  reparar_borde || { log "el proxy de entrada sigue mal; hace falta intervención"; avisar "el proxy de entrada sigue mal, hace falta intervención"; exit 2; }
+  reparar_borde || { log "el proxy de entrada sigue mal; hace falta intervención"; avisar "VIGIIAP necesita intervención\nEl proxy de entrada sigue mal tras restaurar la configuración. Revisar nginx."; exit 2; }
 fi
-log "reparado"; avisar "reparada automáticamente"; echo 0 > "$ESTADO/fallos"
+log "reparado"; avisar "VIGIIAP reparada automáticamente\nSe corrigió sola a las $(date -u +%H:%M) UTC."; echo 0 > "$ESTADO/fallos"
