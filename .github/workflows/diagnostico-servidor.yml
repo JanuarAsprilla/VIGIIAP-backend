@@ -1,0 +1,68 @@
+name: Instalar vigilante 10 (temporal, salida cifrada)
+
+# Flujo TEMPORAL: se borra al terminar. Descarga de main (repositorio público) el vigilante de VIGIIAP, lo instala con
+# instalar.sh, lo ejecuta una vez y muestra el estado. Salida cifrada.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/diagnostico-servidor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  instalar_vigilante:
+    name: Instalar el vigilante
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Instalar, probar y cifrar la salida
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 6m
+          script: |
+            t=$(mktemp)
+            cat > "$t" <<'CERT'
+            -----BEGIN CERTIFICATE-----
+            MIIDujCCAiICCQDhP1GVGWaEXjANBgkqhkiG9w0BAQsFADAfMR0wGwYDVQQDDBRk
+            aWFnbm9zdGljby10ZW1wb3JhbDAeFw0yNjEyMDMxNDU4MDlaFw0yNjEyMDYxNDU4
+            MDlaMB8xHTAbBgNVBAMMFGRpYWdub3N0aWNvLXRlbXBvcmFsMIIBojANBgkqhkiG
+            9w0BAQEFAAOCAY8AMIIBigKCAYEAvl/lVkKu65X+ouFDMOtHRp1uyoXGWmnC0/Ez
+            St3Brgc20I/NckEYSGPuzUWytt2mg/TDxSXWc0yTL8A7BPh5A4RRq65QoTXACBde
+            UMKXCABwqF2HQ6To/f6cv4b7PwltGVxagIAIt6LCj3+H9UZkZbJrkZnGlBVAveBa
+            84rx1dQMsgEHwUkprV6yxsR3SQrRZykzOz4/VgfoTZNKSssHgioqFiNSI+zH8hg5
+            mtSsgSAaAafi+SN9d1gTK8ckGbZjTO8xMoQseCWZm1lQO9rmFuxNe59cunoed5ae
+            CyVKs8o/q4fatvWz+fgQ5d6ZYuOnAF8boNOp10ccnk7lxYrgUllX9Otk0BDSHcLc
+            qpTLcmTDr3y58Q9xyDS2pVPcQcio4lfQ2x11g2aWjtb1gZtDqFNUz6pLunHIgVfh
+            2DobpGoM32Db0BhktvIq6s0fUMU0CH6YA1DuMHIRM9/Dxcz4Ozw2U/HyM2eEyQR/
+            +RZnyUMvqjdfNdVpMfGbUEmA4jatAgMBAAEwDQYJKoZIhvcNAQELBQADggGBABGr
+            BzfDJSjvTEjCM6Md7/6nF3hMDkxpk8zcaD3ZuPgWze7byxgiIzJcYL5yzjQ47N6E
+            8tdcF+1EholPnE+LFzghEC5ZSkHHZKU5aC5KHH1jEeWYHEGksaqj7G9bI2KU4o5m
+            Jot83GMAgYNZ4DvemvO3NARp6CqqkhAyzOr9tkvf0VCvZI5ArQbuqbtTsyl2ZCzG
+            sBZ98t2kMLfHM8JzFDbHfFtkoz8XsxwBzkkVji9OBR6nhEf8JZmtrfkRE6FLuKIh
+            A/BV7XJbZUpkxgta82kkLmoLHuO684jCEZ+e6PGdylwAJgK3kfWzhPuPXJEfOvkT
+            notQYxXkG39TzQUTRwCJigOCG5Zdmi13lvSQFlrV55ZAX7dTApBfY1rYmwZW1PDy
+            U7NF+pU7pnf5+qvDsggmS9U4cDLT/c7n9SgkdGIg4vw7KKPE5HnRqHGkvdKGD/yt
+            Rk8ChJZssb4Ptnlt8pO4eIWGlROf0ZRpdWfTIkd3of4apCVvBEf1OHvFS4Nysg==
+            -----END CERTIFICATE-----
+            CERT
+            {
+              d=$(mktemp -d)
+              base=https://raw.githubusercontent.com/JanuarAsprilla/VIGIIAP-backend/main/deploy/vigilante
+              for f in vigilante.sh instalar.sh vigiiap-vigilante.service vigiiap-vigilante.timer; do
+                curl -fsS -m 30 -o "$d/$f" "$base/$f" || { echo "ABORTA: no se pudo descargar $f"; exit 0; }
+              done
+              bash -n "$d/vigilante.sh" && bash -n "$d/instalar.sh" || { echo "ABORTA: sintaxis"; exit 0; }
+              echo "== instalando"; (cd "$d" && bash instalar.sh) 2>&1
+              echo "== primera ejecucion (debe ser sana)"; /usr/local/sbin/vigiiap-vigilante; echo "salida=$?"
+              echo "== copia de referencia"; ls -l /root/vigiiap/proxy/ 2>&1
+              echo "== timer"; systemctl is-enabled vigiiap-vigilante.timer; systemctl is-active vigiiap-vigilante.timer
+              echo "== simulacion de reparacion (no cambia nada)"; VIGILANTE_SIMULAR=1 /usr/local/sbin/vigiiap-vigilante; echo "salida=$?"
+              rm -rf "$d"
+            } 2>&1 | openssl smime -encrypt -aes256 -binary -outform PEM "$t"
+            rm -f "$t"
