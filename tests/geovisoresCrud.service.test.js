@@ -223,7 +223,7 @@ describe('obtenerCatalogoDeGeovisor() — filtra por capas_seleccionadas, mezcla
     expect(idsIncluidos).toEqual(['t_15_geologia:unidades']);
   });
 
-  it('la exclusión de seguridad se aplica incluso si capas_seleccionadas la incluye', async () => {
+  it('incluye las capas de resguardos y comunidades étnicas cuando capas_seleccionadas las pide', async () => {
     query.mockResolvedValueOnce({
       rows: [filaGeovisor({
         workspaces_geoserver: [],
@@ -239,6 +239,6 @@ describe('obtenerCatalogoDeGeovisor() — filtra por capas_seleccionadas, mezcla
     const temas = await obtenerCatalogoDeGeovisor('geologia-choco', null);
 
     const idsIncluidos = temas.flatMap((t) => t.capas.map((c) => c.id));
-    expect(idsIncluidos).toEqual(['t_15_geologia:unidades']);
+    expect(idsIncluidos.sort()).toEqual(['t_15_geologia:unidades', 't_32_areas_reglamentacion_especial:resguardos']);
   });
 });

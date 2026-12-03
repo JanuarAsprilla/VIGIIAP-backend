@@ -1,0 +1,10 @@
+[Unit]
+Description=Vigilante de VIGIIAP (comprueba la ruta completa y repara lo seguro)
+After=docker.service network-online.target
+Wants=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/vigiiap-vigilante
+ExecStart=/usr/local/sbin/vigiiap-vigilante
+TimeoutStartSec=240
