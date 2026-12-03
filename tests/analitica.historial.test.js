@@ -17,7 +17,9 @@ vi.mock('../src/modules/analitica/analitica.service.js', () => ({
 
 import { query } from '../src/config/database.js';
 import * as servicio from '../src/modules/analitica/analitica.service.js';
-import { consolidarDia, consolidarPendientes, getHistorial, diaDeColombia } from '../src/modules/analitica/historial.js';
+import {
+  consolidarDia, consolidarPendientes, getHistorial, diaDeColombia, instanteDeFecha,
+} from '../src/modules/analitica/historial.js';
 
 function prepararDetalle() {
   servicio.getPaginasTop.mockResolvedValue([{ ruta: '/mapas', vistas: 12, visitantes: 9 }]);
@@ -42,6 +44,19 @@ beforeEach(() => {
 describe('historial → diaDeColombia()', () => {
   it('usa la fecha de Colombia aunque en UTC ya sea el día siguiente', () => {
     expect(diaDeColombia(new Date('2026-12-02T03:30:00Z'))).toBe('2026-12-01');
+  });
+});
+
+describe('historial → instanteDeFecha()', () => {
+  it('una fecha sin hora cubre el día completo de Colombia, del inicio al final', () => {
+    expect(instanteDeFecha('2026-12-03').toISOString()).toBe('2026-12-03T05:00:00.000Z');
+    expect(instanteDeFecha('2026-12-03', true).toISOString()).toBe('2026-12-04T04:59:59.999Z');
+    expect(diaDeColombia(instanteDeFecha('2026-12-03', true))).toBe('2026-12-03');
+  });
+
+  it('una fecha con hora se respeta tal cual y una inválida da fecha inválida', () => {
+    expect(instanteDeFecha('2026-12-03T10:00:00Z').toISOString()).toBe('2026-12-03T10:00:00.000Z');
+    expect(Number.isNaN(instanteDeFecha('no-es-fecha').getTime())).toBe(true);
   });
 });
 
