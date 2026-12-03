@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.14.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.13.0...v1.14.0) (2026-12-03)
+
+
+### Features
+
+* **deploy:** vigilante de recuperación y guía de caída ([#394](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/394)) ([7646f0d](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/7646f0d7c3e9b9e2adcd6b6e708f92051de69c69))
+
+
+### Bug Fixes
+
+* **geovisores:** mostrar resguardos y comunidades étnicas (t_32) ([#392](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/392)) ([e1ff060](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/e1ff060bd687b6e2fc83b5479cb7ff95a38f4662))
+
 ## [1.13.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.12.0...v1.13.0) (2026-11-24)
 
 
