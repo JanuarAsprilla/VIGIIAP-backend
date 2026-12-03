@@ -27,6 +27,14 @@ const FORMATO_DIA = new Intl.DateTimeFormat('en-CA', {
 
 export const diaDeColombia = (fecha) => FORMATO_DIA.format(fecha);
 
+const SOLO_FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Una fecha sin hora (`2026-12-03`) es un día de Colombia completo; con hora se respeta tal cual. */
+export function instanteDeFecha(valor, finDelDia = false) {
+  if (!SOLO_FECHA.test(valor)) return new Date(valor);
+  return new Date(`${valor}T${finDelDia ? '23:59:59.999' : '00:00:00'}${OFFSET_COLOMBIA}`);
+}
+
 function rangoDelDia(dia) {
   const desde = new Date(`${dia}T00:00:00${OFFSET_COLOMBIA}`);
   return { desde, hasta: new Date(desde.getTime() + MS_POR_DIA - 1) };
