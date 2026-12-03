@@ -10,18 +10,23 @@ const PAGINAS_MINIMAS_INTERACCION = 2;
 
 const porcentaje = (parte, total) => (total > 0 ? Math.round((parte / total) * 100) : 0);
 
+// El tiempo se agrega por (página, sesión): el navegador puede enviarlo en varios tramos y así el promedio no depende de ellos.
 async function calcularPermanencia({ desde, hasta, limit = 15 }) {
   const { rows: paginas } = await query(
-    `SELECT e.ruta,
-            COUNT(*)::int AS mediciones,
-            ROUND(AVG(e.valor))::int AS promedio_seg,
-            ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY e.valor))::int AS mediana_seg,
-            SUM(e.valor)::int AS total_seg
-     FROM analytics_eventos e
-     JOIN analytics_sessions s ON s.id = e.session_id
-     WHERE e.nombre = 'permanencia' AND e.ruta IS NOT NULL AND e.valor IS NOT NULL
-       AND e.creado_en BETWEEN $1 AND $2 AND s.es_bot = false
-     GROUP BY e.ruta ORDER BY total_seg DESC LIMIT $3`,
+    `SELECT t.ruta,
+            COUNT(*)::int AS sesiones,
+            ROUND(AVG(t.segundos))::int AS promedio_seg,
+            ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY t.segundos))::int AS mediana_seg,
+            SUM(t.segundos)::int AS total_seg
+     FROM (
+       SELECT e.ruta, e.session_id, SUM(e.valor) AS segundos
+       FROM analytics_eventos e
+       JOIN analytics_sessions s ON s.id = e.session_id
+       WHERE e.nombre = 'permanencia' AND e.ruta IS NOT NULL AND e.valor IS NOT NULL
+         AND e.creado_en BETWEEN $1 AND $2 AND s.es_bot = false
+       GROUP BY e.ruta, e.session_id
+     ) t
+     GROUP BY t.ruta ORDER BY total_seg DESC LIMIT $3`,
     [desde, hasta, limit],
   );
 
@@ -54,7 +59,7 @@ async function calcularPermanencia({ desde, hasta, limit = 15 }) {
   const fila = resumen[0] ?? {};
   return {
     paginas: paginas.map((p) => ({
-      ruta: p.ruta, mediciones: p.mediciones, promedioSeg: p.promedio_seg, medianaSeg: p.mediana_seg, totalSeg: p.total_seg,
+      ruta: p.ruta, sesiones: p.sesiones, promedioSeg: p.promedio_seg, medianaSeg: p.mediana_seg, totalSeg: p.total_seg,
     })),
     sesiones: {
       total: fila.sesiones ?? 0,
