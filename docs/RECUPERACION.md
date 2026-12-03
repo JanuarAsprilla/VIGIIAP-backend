@@ -1,0 +1,53 @@
+# Recuperación de VIGIIAP tras una caída
+
+Qué pasa cuando el servidor se reinicia o algo se daña, y qué hacer si el sistema no lo resuelve solo. No contiene credenciales.
+
+## 1. Qué se levanta solo
+
+- **Docker** arranca con el servidor (`docker` y `containerd` habilitados).
+- **Contenedores de VIGIIAP** (`vigiiap_*`) tienen `restart: unless-stopped` y comprobaciones de salud (backend, base de datos, Valkey, MinIO).
+- **Proxy de entrada** (contenedor `nginx`, puertos 80 y 443, con los certificados): `restart: always`. Su configuración vive en volúmenes de Docker (`nginx-conf`, `nginx-letsencrypt`), no en un compose.
+
+Lo que **no** cubre el reinicio automático: un contenedor que arranca pero enruta mal. Eso ocurrió el 2 de diciembre de 2026: el proxy nuevo mandaba todo `vigiiap.iiap.org.co` al frontend y el API devolvía HTML, con el sitio "arriba".
+
+## 2. Vigilante (`deploy/vigilante/`)
+
+Un servicio de systemd (`vigiiap-vigilante.timer`) que cada minuto comprueba lo que ve un visitante:
+
+| Comprobación | Qué exige |
+|---|---|
+| Interna: `127.0.0.1:47800/health/ready` | JSON con `"ready"` (base de datos y Redis bien) |
+| De borde: `https://vigiiap.iiap.org.co/health/ready` por el proxy de entrada | JSON con `"ready"`, no una página HTML |
+
+Si falla **dos veces seguidas** (para no reaccionar a un parpadeo), repara de forma escalonada y como máximo una vez cada 5 minutos:
+
+1. **Pila interna caída:** arranca lo que esté apagado en orden (PostgreSQL, Valkey, MinIO, backend, frontend, nginx de VIGIIAP); si no responde, reinicia backend y nginx de VIGIIAP.
+2. **Proxy de entrada mal enrutado:** arranca el contenedor `nginx` si está apagado; si la configuración de `vigiiap.iiap.org.co` difiere de la **copia de referencia**, la restaura, valida con `nginx -t` y recarga (si la prueba falla, deja la anterior).
+
+Solo toca el archivo de VIGIIAP del proxy; no modifica los otros sitios que atiende (`geo.siatpc.co`). Avisa por webhook si `VIGILANTE_AVISO_URL` está definida en `/etc/default/vigiiap-vigilante`, y registra todo en el diario del sistema (`journalctl -t vigiiap-vigilante`).
+
+### Instalación (una vez, como root)
+
+```bash
+cd deploy/vigilante && bash instalar.sh
+```
+
+Crea la copia de referencia (`/root/vigiiap/proxy/vigiiap.iiap.org.co.conf.oro`) solo si el sitio responde bien en ese momento.
+
+### Mantenimiento de la copia de referencia
+
+Si alguien cambia a propósito la configuración de `vigiiap.iiap.org.co` en el proxy, hay que actualizar la copia o el vigilante la deshará: `cp -p <archivo vivo> /root/vigiiap/proxy/vigiiap.iiap.org.co.conf.oro`. Para probar sin cambiar nada: `VIGILANTE_SIMULAR=1 /usr/local/sbin/vigiiap-vigilante`.
+
+## 3. Procedimiento manual
+
+1. `docker ps -a`: ¿algo apagado o `unhealthy`?
+2. `curl -s http://127.0.0.1:47800/health/ready`: si falla, la pila interna; si responde y desde fuera no, el proxy de entrada.
+3. `curl -sk --resolve vigiiap.iiap.org.co:443:127.0.0.1 https://vigiiap.iiap.org.co/health/ready`: si devuelve HTML, el destino del proxy está mal. En el bloque de `vigiiap.iiap.org.co` el `proxy_pass` debe ser `http://vigiiap_nginx:80;` y mantener las cabeceras `Host`, `X-Real-IP`, `X-Forwarded-For` y `X-Forwarded-Proto`.
+4. `docker exec nginx nginx -t && docker exec nginx nginx -s reload`.
+5. Respaldos: base de datos a las 03:00 y copia externa a las 03:30 (cron del servidor).
+
+## 4. Pendiente de decisión (no lo hace este PR)
+
+- Llevar el proxy de entrada a un compose versionado (hoy es un contenedor suelto).
+- Un aviso externo que no dependa del servidor (monitor desde fuera) para cuando se caiga la máquina entera, porque el vigilante vive en ella.
+- Reinicios por caída de energía del anfitrión (hubo cortes el 14 y 16 de octubre y el 30 de noviembre): revisar UPS o el arranque automático de la VM en Proxmox.
