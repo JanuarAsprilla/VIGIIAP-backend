@@ -129,7 +129,7 @@ describe('catálogo con inventario', () => {
     }]);
   });
 
-  it('un grupo con una capa de t_32 no se ofrece, ni siquiera en un geovisor que abarca toda la conexión', async () => {
+  it('un grupo con una capa de t_32 se ofrece en un geovisor que abarca toda la conexión', async () => {
     conGeovisor(filaGeovisor({ workspaces_geoserver: [] }));
     vi.mocked(obtenerInventarioParaCatalogo).mockResolvedValue(inventario({
       grupos: [grupo('mixto', [capaDe(RIOS), capaDe(T32)]), grupo('limpio', [capaDe(RIOS)])],
@@ -137,16 +137,15 @@ describe('catálogo con inventario', () => {
 
     const r = await obtenerCatalogoCompletoDeGeovisor('agua', null);
 
-    expect(idsDeGrupos(r)).toEqual(['t_20_hidrologia:limpio']);
-    expect(JSON.stringify(r)).not.toContain('t_32_areas_reglamentacion_especial');
+    expect(idsDeGrupos(r).sort()).toEqual(['t_20_hidrologia:limpio', 't_20_hidrologia:mixto']);
   });
 
-  it('un grupo que vive en el espacio t_32 nunca se ofrece', async () => {
+  it('un grupo que vive en el espacio t_32 se ofrece como cualquier otro', async () => {
     conGeovisor(filaGeovisor({ workspaces_geoserver: [] }));
     vi.mocked(obtenerInventarioParaCatalogo).mockResolvedValue(inventario({
       grupos: [{ ...grupo('x', [capaDe(RIOS)]), grupo_id: 't_32_areas_reglamentacion_especial:x', espacio: 't_32_areas_reglamentacion_especial' }],
     }));
-    expect((await obtenerCatalogoCompletoDeGeovisor('agua', null)).grupos).toEqual([]);
+    expect(idsDeGrupos(await obtenerCatalogoCompletoDeGeovisor('agua', null))).toEqual(['t_32_areas_reglamentacion_especial:x']);
   });
 
   it('un grupo con una capa que el geovisor no permite no se ofrece (todo o nada)', async () => {
@@ -196,9 +195,9 @@ describe('catálogo con inventario', () => {
   });
 
   it('un grupo anidado que incluye una capa no permitida oculta al grupo que lo contiene', async () => {
-    conGeovisor(filaGeovisor({ workspaces_geoserver: [] }));
+    conGeovisor(filaGeovisor({ workspaces_geoserver: [], capas_seleccionadas: [RIOS] }));
     vi.mocked(obtenerInventarioParaCatalogo).mockResolvedValue(inventario({
-      grupos: [grupo('padre', [capaDe(RIOS), grupoDe('hijo')]), grupo('hijo', [capaDe(T32)])],
+      grupos: [grupo('padre', [capaDe(RIOS), grupoDe('hijo')]), grupo('hijo', [capaDe(CUENCAS)])],
     }));
     expect((await obtenerCatalogoCompletoDeGeovisor('agua', null)).grupos).toEqual([]);
   });
@@ -248,7 +247,7 @@ describe('resiliencia: GeoServer no responde', () => {
     const r = await obtenerCatalogoCompletoDeGeovisor('agua', null);
 
     expect(r.desactualizado).toBe(true);
-    expect(r.temas.flatMap((t) => t.capas.map((c) => c.id)).sort()).toEqual([RIOS, SUELOS].sort());
+    expect(r.temas.flatMap((t) => t.capas.map((c) => c.id)).sort()).toEqual([RIOS, SUELOS, T32].sort());
     expect(idsDeGrupos(r)).toEqual(['t_20_hidrologia:agua']);
     expect(obtenerCapasNuevas).not.toHaveBeenCalled();
   });
