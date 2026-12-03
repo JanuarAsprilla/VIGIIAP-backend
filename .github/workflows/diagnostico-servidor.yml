@@ -1,0 +1,90 @@
+name: Diagnóstico del servidor 7 (temporal, solo lectura, salida cifrada)
+
+# Flujo TEMPORAL: se borra al terminar. Ejecuta comandos de solo lectura en el servidor y cifra TODA la salida con un
+# certificado público antes de imprimirla, porque los registros de este repositorio son públicos. Solo se ejecuta
+# para el dueño y únicamente cuando cambia este mismo archivo.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/diagnostico-servidor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desde_servidor:
+    name: Proxy nginx y GeoServer tras el reinicio
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Revisar contenedores, enrutamiento y datos y cifrar la salida
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 6m
+          script: |
+            t=$(mktemp)
+            cat > "$t" <<'CERT'
+            -----BEGIN CERTIFICATE-----
+            MIIDujCCAiICCQDFqgzo5mru8DANBgkqhkiG9w0BAQsFADAfMR0wGwYDVQQDDBRk
+            aWFnbm9zdGljby10ZW1wb3JhbDAeFw0yNjEyMDMxNDA1MjdaFw0yNjEyMDYxNDA1
+            MjdaMB8xHTAbBgNVBAMMFGRpYWdub3N0aWNvLXRlbXBvcmFsMIIBojANBgkqhkiG
+            9w0BAQEFAAOCAY8AMIIBigKCAYEAwTpeMjMUxTjZdEpooJIlZmxIwt5tXXgHpC6U
+            cqMvxTUblE8al92gAFXMCfCbtM3qpbelakewLzIF56eNqUsdom7BW1DYQqoBsQM4
+            0YtP7vQv24YKjWc0q8WU2SqUM+4NaHHMVSnS821+hV5l98Y/kj0Aapq0j62fUmaY
+            zFwJ+DITYoQBeCPOOGHnkjqnLNf9g3nf0ZbAO/dl53yTW1u67o18pRlnj/s2wo6c
+            J3z7F6AGMsovfNO4MwslotDITw1iU2Gr2e/iHVUtcFgCMqgm7awLjKqzPOrNFs8L
+            ZvENvBp+lQGAcnDfGdCozez5CKrNQi25VNUJMWgZkaN0lgtiio+yzQbncyXstCw0
+            dkPJj9M/ZqH1fz2eFRpylDXi7I6NT1PnkZ8Nhw5X/bhiHVlCmk5T2WKwM61tjhmZ
+            UT3CfSuWgRYgnSMk+awiUdtFX9RKukesLlojyKK5ac8Z5suqr1CRxH+3IWlfgiF7
+            OdGUV9Bd/rnYSfgFT6hohsICwdD9AgMBAAEwDQYJKoZIhvcNAQELBQADggGBAHwN
+            qcwBJzPH2SkpUce7NyvmzTpFW9SmNsKLpPXTmZlHUw90ILhuwOW7fG7lVE4cmTP5
+            DB+CiYsjwYRHLQcjjewSQ0q1TPZPlgc4NR7B62pcZ1CiZTidZHM9iPRY7F7CAVLQ
+            LvjGQ63cY/cPtM731oRe9h+ZNu4BU0KxwCHf+FYKJCvfaFLkqwLnUOLV04SBxxi0
+            ZYdnHrRq/lWrdPN6WcIsY22J6A6nEZF2C2w2XYL59GrQYdNkzFBfW5lX5wnjl18b
+            4m1nAVLHTBfU7Rl5iN6PrXldd41gheLVNEP0zwgdfnVQtZMTzsOAYVahF/nzEXVr
+            IayDBA+3dlBFn+mMkA9HGwXL+oYyUhM/su+V2SrdNVdvDSOD6fEUhctOrTXxm9c6
+            Ug+wWT9upNayAU+11UEU1Hxi60P40+hPenF0ArBBgmm7tFQuI+vWM9uWf2gJ62/V
+            qftZEjHqNB4UIqcnwtbSqZWm/D0aTGf13VIl/uQJnYAGIje4+d89rNUK+UEi5Q==
+            -----END CERTIFICATE-----
+            CERT
+            {
+              seccion() { printf '\n===== %s =====\n' "$1"; }
+              BD=vigiiap_postgres
+              psql_en() { docker exec -i "$BD" sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" -At -F " | "'; }
+
+              seccion "Contenedor nginx (80/443): imagen, montajes y red"
+              docker inspect nginx --format '{{.Config.Image}} | creado={{.Created}} | reinicio={{.HostConfig.RestartPolicy.Name}}'
+              docker inspect nginx --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
+              docker inspect nginx --format '{{range $k,$v := .NetworkSettings.Networks}}red {{$k}} {{$v.IPAddress}}{{"\n"}}{{end}}'
+
+              seccion "Configuracion cargada en nginx"
+              docker exec nginx sh -c 'nginx -T 2>/dev/null | grep -nE "server_name|listen|location|proxy_pass|return |rewrite |upstream|ssl_certificate " | head -80'
+
+              seccion "Registro de nginx (ultimas 25 lineas)"
+              docker logs --tail 25 nginx 2>&1 | cut -c1-230
+
+              seccion "Pruebas contra nginx 443 desde el servidor con Host de VIGIIAP"
+              for ruta in /health /api/v1/estado /api/v1/public/configuracion; do
+                printf "443 %s -> " "$ruta"; curl -sk -o /tmp/dg_c -m 10 -w "http %{http_code} tipo=%{content_type}" --resolve vigiiap.iiap.org.co:443:127.0.0.1 "https://vigiiap.iiap.org.co$ruta"; printf " | "; head -c 60 /tmp/dg_c | tr '\n' ' '; echo
+              done; rm -f /tmp/dg_c
+
+              seccion "Conexion de GeoServer: URL y resolucion DNS"
+              echo "SELECT id, nombre, url_base, activo FROM conexiones_geoserver;" | docker exec -i vigiiap_postgres sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" -At -F " | "'
+              getent hosts geo.siatpc.co; docker exec vigiiap_backend sh -c 'getent hosts geo.siatpc.co || true'
+
+              seccion "Prueba de GeoServer desde el backend"
+              docker exec vigiiap_backend sh -c 'wget -S -O /dev/null --timeout=10 --max-redirect=0 "https://geo.siatpc.co/geoserver/wms?service=WMS&request=GetCapabilities" 2>&1 | head -8'
+
+              seccion "pamas_nginx: por que esta apagado"
+              docker inspect pamas_nginx --format 'estado={{.State.Status}} salida={{.State.ExitCode}} fin={{.State.FinishedAt}} error={{.State.Error}}'
+              docker logs --tail 12 pamas_nginx 2>&1 | cut -c1-200
+
+              seccion "Composes recientes en el servidor"
+              find / -maxdepth 4 \( -name 'docker-compose*.yml' -o -name 'compose*.yml' \) -newermt '2026-12-01' -not -path '*/node_modules/*' 2>/dev/null | head -10
+            } 2>&1 | openssl smime -encrypt -aes256 -binary -outform PEM "$t"
+            rm -f "$t"
