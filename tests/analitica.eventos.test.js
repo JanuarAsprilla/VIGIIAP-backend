@@ -21,7 +21,7 @@ describe('analitica.service → registrarEvento()', () => {
     expect(guardado).toBe(true);
     const [sql, params] = query.mock.calls[1];
     expect(sql).toMatch(/INSERT INTO analytics_eventos/);
-    expect(params).toEqual([SESION, 'descarga_mapa', 'rio-atrato', '/mapas/rio-atrato']);
+    expect(params).toEqual([SESION, 'descarga_mapa', 'rio-atrato', '/mapas/rio-atrato', null]);
   });
 
   it('ignora el evento si la sesión no existe (el pageview la crea primero)', async () => {
