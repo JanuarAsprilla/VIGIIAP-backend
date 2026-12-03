@@ -64,14 +64,14 @@ describe('listarWorkspacesDeConexion()', () => {
     expect(workspace.id).not.toBe('hidrologia');
   });
 
-  it('excluye siempre el workspace de comunidades étnicas / resguardos, aunque la conexión lo publique', async () => {
+  it('ofrece el workspace de comunidades étnicas y resguardos como cualquier otro', async () => {
     geoserver.obtenerCapacidadesWfs.mockResolvedValue([
       { id: 't_32_areas_reglamentacion_especial:resguardos', nombre: 'Resguardos', tipo: 'vectorial' },
       { id: 't_20_hidrologia:rios', nombre: 'Ríos', tipo: 'vectorial' },
     ]);
 
     const result = await listarWorkspacesDeConexion('conexion-uuid-1');
-    expect(result.map((w) => w.id)).not.toContain('t_32_areas_reglamentacion_especial');
+    expect(result.map((w) => w.id)).toContain('t_32_areas_reglamentacion_especial');
     expect(result.map((w) => w.id)).toContain('t_20_hidrologia');
   });
 
@@ -111,7 +111,7 @@ describe('listarWorkspacesDeConexion()', () => {
     ]);
   });
 
-  it('registra todas las capas de la conexión en el seguimiento, incluidas las excluidas, pero no las devuelve', async () => {
+  it('registra todas las capas de la conexión en el seguimiento y las devuelve todas', async () => {
     geoserver.obtenerCapacidadesWfs.mockResolvedValue([
       { id: 't_32_areas_reglamentacion_especial:resguardos', nombre: 'Resguardos', tipo: 'vectorial' },
       { id: 't_20_hidrologia:rios', nombre: 'Ríos', tipo: 'vectorial' },
@@ -123,6 +123,9 @@ describe('listarWorkspacesDeConexion()', () => {
       't_32_areas_reglamentacion_especial:resguardos',
       't_20_hidrologia:rios',
     ]);
-    expect(result.flatMap((w) => w.capas.map((c) => c.id))).toEqual(['t_20_hidrologia:rios']);
+    expect(result.flatMap((w) => w.capas.map((c) => c.id)).sort()).toEqual([
+      't_20_hidrologia:rios',
+      't_32_areas_reglamentacion_especial:resguardos',
+    ]);
   });
 });
