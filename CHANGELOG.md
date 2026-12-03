@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.15.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.14.0...v1.15.0) (2026-12-03)
+
+
+### Features
+
+* **analitica:** tiempo activo, actividad por hora y detalle de uso ([#407](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/407)) ([fe91c9d](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/fe91c9d6a8e3f99c5cf632fcaa41d05d68e030c6))
+* **deploy:** el vigilante avisa por correo ([#402](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/402)) ([c040e05](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/c040e05fd971080b42a687e142bb81e25add6c82))
+
+
+### Bug Fixes
+
+* **deploy:** avisos del vigilante solo a VIGILANTE_CORREOS si está definido ([#406](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/406)) ([35d8db7](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/35d8db7c6ba6d32a93f40d0fd0ebf5fccaf1fcbf))
+
 ## [1.14.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.13.0...v1.14.0) (2026-12-03)
 
 
