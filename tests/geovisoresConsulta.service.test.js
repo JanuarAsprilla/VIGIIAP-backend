@@ -74,17 +74,18 @@ describe('proxyWmsDeGeovisor — solo capas permitidas para este geovisor', () =
     expect(geoserver.proxyWms).not.toHaveBeenCalled();
   });
 
-  it('rechaza la capa de comunidades étnicas aunque esté en workspaces_geoserver por error de configuración', async () => {
+  it('permite la capa de resguardos y comunidades étnicas cuando el geovisor incluye su workspace', async () => {
     vi.mocked(query).mockResolvedValueOnce({
       rows: [filaGeovisor({ workspaces_geoserver: ['t_15_geologia', 't_32_areas_reglamentacion_especial'] })],
     });
+    vi.mocked(geoserver.proxyWms).mockResolvedValueOnce({ status: 200, headers: new Map(), arrayBuffer: async () => new ArrayBuffer(0) });
 
     const params = new URLSearchParams({ layers: 't_32_areas_reglamentacion_especial:resguardos' });
-    await expect(proxyWmsDeGeovisor('geologia-choco', params, undefined, null)).rejects.toMatchObject({ status: 403 });
+    await expect(proxyWmsDeGeovisor('geologia-choco', params, undefined, null)).resolves.toBeDefined();
   });
 
-  it('con workspaces_geoserver vacío (todos), sigue bloqueando la capa siempre excluida', async () => {
-    vi.mocked(query).mockResolvedValueOnce({ rows: [filaGeovisor({ workspaces_geoserver: [] })] });
+  it('rechaza la capa de resguardos si el geovisor no incluye su workspace', async () => {
+    vi.mocked(query).mockResolvedValueOnce({ rows: [filaGeovisor()] });
 
     const params = new URLSearchParams({ layers: 't_32_areas_reglamentacion_especial:resguardos' });
     await expect(proxyWmsDeGeovisor('geologia-choco', params, undefined, null)).rejects.toMatchObject({ status: 403 });
@@ -161,7 +162,7 @@ describe('proxyWmsDeGeovisor — capas_seleccionadas (capas sueltas de distintos
     await expect(proxyWmsDeGeovisor('geologia-choco', params, undefined, null)).resolves.toBeDefined();
   });
 
-  it('la exclusión de seguridad sigue bloqueando aunque capas_seleccionadas la incluya por error', async () => {
+  it('permite la capa de resguardos cuando capas_seleccionadas la incluye', async () => {
     vi.mocked(query).mockResolvedValueOnce({
       rows: [filaGeovisor({
         workspaces_geoserver: [],
@@ -169,9 +170,10 @@ describe('proxyWmsDeGeovisor — capas_seleccionadas (capas sueltas de distintos
       })],
     });
 
+    vi.mocked(geoserver.proxyWms).mockResolvedValueOnce({ status: 200, headers: new Map(), arrayBuffer: async () => new ArrayBuffer(0) });
+
     const params = new URLSearchParams({ layers: 't_32_areas_reglamentacion_especial:resguardos' });
-    await expect(proxyWmsDeGeovisor('geologia-choco', params, undefined, null)).rejects.toMatchObject({ status: 403 });
-    expect(geoserver.proxyWms).not.toHaveBeenCalled();
+    await expect(proxyWmsDeGeovisor('geologia-choco', params, undefined, null)).resolves.toBeDefined();
   });
 });
 
@@ -253,7 +255,7 @@ describe('consultarCapaDeGeovisor — popup por capa', () => {
 
 describe('proxyWmsDeGeovisor — los parámetros se leen sin distinguir mayúsculas (como GeoServer)', () => {
   const permitida = 't_15_geologia:unidades';
-  const prohibida = 't_32_areas_reglamentacion_especial:resguardos';
+  const prohibida = 't_20_hidrologia:cuencas';
   const geovisor = () => vi.mocked(query).mockResolvedValueOnce({ rows: [filaGeovisor()] });
 
   it.each(['LAYERS', 'Layers', 'lAyErS'])('REGRESIÓN: «%s» con una capa prohibida no evita la lista de capas permitidas', async (clave) => {
