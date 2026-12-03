@@ -1,0 +1,74 @@
+name: Reinstalar vigilante 11 (temporal, salida cifrada)
+
+# Flujo TEMPORAL: se borra al terminar. Descarga de main (repositorio público) el vigilante con avisos por correo, lo
+# reinstala, lo ejecuta una vez y envía un correo de prueba. Salida cifrada.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/diagnostico-servidor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  reinstalar_vigilante:
+    name: Reinstalar el vigilante y probar el correo
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Reinstalar, probar y cifrar la salida
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 6m
+          script: |
+            t=$(mktemp)
+            cat > "$t" <<'CERT'
+            -----BEGIN CERTIFICATE-----
+            MIIDujCCAiICCQDNtGxyTTdjPzANBgkqhkiG9w0BAQsFADAfMR0wGwYDVQQDDBRk
+            aWFnbm9zdGljby10ZW1wb3JhbDAeFw0yNjEyMDMxNTM5MjhaFw0yNjEyMDYxNTM5
+            MjhaMB8xHTAbBgNVBAMMFGRpYWdub3N0aWNvLXRlbXBvcmFsMIIBojANBgkqhkiG
+            9w0BAQEFAAOCAY8AMIIBigKCAYEA2Q3LGqgU+fKzN29TdyjKfJP/VJQe0hOr2ljV
+            4W17fDNgFuhzIs5JC5Jzaf1JXVYJ3Z6Ynhv16Gbbum61ne3q20izNklgeZ2J0uEh
+            sUbedrXKHDQUcCKZWKfhchplZpKQzUrZj2W2kN3HBshLFb8Qnqr9AidKHkKJtLin
+            24nFOMVhNGUdsjyHJsX9tutuIYue+GaWuqa714eKf/Ckz/e7smebgCn7JDyteV7/
+            SyJy/mKoOiJWfBTX2pM2B+fp+adnBevAvg0FNFt/m2eqZNzvN7kLxtS6t8rz64nb
+            uM+BVNMRB7ESFL6Dk1Rp3faAfDiyQnfFFrL9W76tjd8FvC4Zdrde6yklae3bKh2E
+            pAfiJgP8i9iiGKgkmHwIMYtViveOQ9seo2z8BLtykO97gLqoyySvKuSv58G92kbU
+            75J/CqUSuCU5zydu7t+BRoHFHjzaBwtTS95euuaK+yxMBNT8bs0OI3GTcx0mvHCr
+            M9wb8ewjP3d6q2bo+W3UNd69VXi9AgMBAAEwDQYJKoZIhvcNAQELBQADggGBANWr
+            X5sd3qjv62r54tFmH0pgFRit6/W4V6nqfi+xCklQKX2AC5MPuLIByhFz5gI1t2/q
+            etMcyvWx5ih5d6IVO70mUOHS7A2v57JF7B/7hbjVyt1mFKYlPpBQZ5+nByEG79tu
+            3hqLL/ZB5s7PvMjQNZ3/qu63YbmiNDD+gShi8t/T/WrrQhrvmb2O6zEUYTnXWhTO
+            4mbM/32XONpLJj9N9lnRB/7dt4FCc4kmKPZCIZ7Wyw2eWc0rgzciYUTMBf80RzcR
+            YYA9Kuz666TpObQamns38IXlALnAXgO5FMns07uXEMd7F517BbXf3fNm5AGYymRj
+            FjBTAy23nIi+myfnqxn87miJy7tbc+zHPcejCQ4CJ+EXjs4HJzFEKmYINwmTzuFq
+            XsoSMTrQON/4ivPcc00IpyIPFhJ+2tA8rwmc6sv9RLG0JN0NKjtxyyGPUTxcMW+W
+            T4lmpftGjb/uj/5k5uUiwmyHDM0GSDFbFxfUkB/DboE+Qjo+UIoMp5tR2O2zgQ==
+            -----END CERTIFICATE-----
+            CERT
+            {
+              d=$(mktemp -d)
+              base=https://raw.githubusercontent.com/JanuarAsprilla/VIGIIAP-backend/main/deploy/vigilante
+              for f in vigilante.sh instalar.sh avisar-correo.mjs vigiiap-vigilante.service vigiiap-vigilante.timer; do
+                curl -fsS -m 30 -o "$d/$f" "$base/$f" || { echo "ABORTA: no se pudo descargar $f"; exit 0; }
+              done
+              bash -n "$d/vigilante.sh" && bash -n "$d/instalar.sh" || { echo "ABORTA: sintaxis"; exit 0; }
+              echo "== reinstalando"; (cd "$d" && bash instalar.sh) 2>&1 | grep -v '^$'
+              echo "== primera ejecucion (debe ser sana)"; /usr/local/sbin/vigiiap-vigilante; echo "salida=$?"
+              echo "== archivos"; ls -l /usr/local/lib/vigiiap-vigilante/ /var/lib/vigiiap-vigilante/
+              echo "== correo de prueba (por el SMTP del backend)"
+              VIGILANTE_ASUNTO="VIGIIAP: prueba del vigilante" \
+              VIGILANTE_TEXTO="Este es un correo de prueba del vigilante de VIGIIAP. Si lo recibes, los avisos de caída y recuperación llegarán a este correo." \
+              salida_envio=$(docker exec -i -e VIGILANTE_ASUNTO -e VIGILANTE_TEXTO vigiiap_backend node --input-type=module < /usr/local/lib/vigiiap-vigilante/avisar-correo.mjs 2>&1); rc=$?
+              echo "$salida_envio" | tail -3
+              echo "salida del envio=$rc"
+              echo "== registro del backend sobre el envio"
+              docker logs --since 2m vigiiap_backend 2>&1 | grep -iE 'mailer|smtp' | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<correo>/g' | tail -4
+              rm -rf "$d"
+            } 2>&1 | openssl smime -encrypt -aes256 -binary -outform PEM "$t"
+            rm -f "$t"
