@@ -28,6 +28,14 @@ describe('purgarAnalitica()', () => {
     expect(query.mock.calls[1][1]).toEqual([730]);
   });
 
+  it('solo borra sesiones cuyo día ya está en el historial permanente', async () => {
+    query.mockResolvedValue({ rowCount: 0 });
+
+    await purgarAnalitica();
+
+    expect(query.mock.calls[1][0]).toMatch(/IN \(SELECT dia FROM analytics_resumen_diario\)/);
+  });
+
   it('no registra nada en el log cuando no había qué borrar', async () => {
     query.mockResolvedValue({ rowCount: 0 });
     await purgarAnalitica();
