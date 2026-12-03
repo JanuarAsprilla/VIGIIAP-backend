@@ -91,9 +91,9 @@ describe('capas nuevas automáticas — catálogo', () => {
     expect(idsDelCatalogo(await obtenerCatalogoDeGeovisor('curado', null))).toContain(NUEVA_AJENA);
   });
 
-  it('una capa nueva en t_32 queda oculta siempre', async () => {
+  it('una capa nueva en t_32 sale como cualquier otra', async () => {
     conGeovisor({ workspaces_geoserver: ['t_32_areas_reglamentacion_especial'] });
-    expect(idsDelCatalogo(await obtenerCatalogoDeGeovisor('curado', null))).not.toContain(NUEVA_T32);
+    expect(idsDelCatalogo(await obtenerCatalogoDeGeovisor('curado', null))).toContain(NUEVA_T32);
   });
 
   it('con capasNuevasAuto apagada la capa nueva queda oculta', async () => {
@@ -158,11 +158,11 @@ describe('capas nuevas automáticas — proxies por capa', () => {
     await expect(consultarCapaDeGeovisor('curado', ANTIGUA, {}, null)).rejects.toMatchObject({ status: 403 });
   });
 
-  it('rechazan la nueva de un workspace ajeno y la de t_32', async () => {
+  it('rechazan la nueva de un workspace ajeno y admiten la de t_32 si el geovisor la declara', async () => {
     conGeovisor();
     await expect(wms(NUEVA_AJENA)).rejects.toMatchObject({ status: 403 });
     conGeovisor({ workspaces_geoserver: ['t_32_areas_reglamentacion_especial'] });
-    await expect(wms(NUEVA_T32)).rejects.toMatchObject({ status: 403 });
+    await expect(wms(NUEVA_T32)).resolves.toBeDefined();
   });
 
   it('con la opción apagada rechazan la capa nueva', async () => {
