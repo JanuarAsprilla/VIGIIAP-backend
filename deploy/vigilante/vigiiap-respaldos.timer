@@ -1,0 +1,10 @@
+[Unit]
+Description=Verifica cada día las copias de seguridad de VIGIIAP, después de la copia externa de las 03:30
+
+[Timer]
+OnCalendar=*-*-* 05:00:00
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
