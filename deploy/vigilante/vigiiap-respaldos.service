@@ -1,0 +1,10 @@
+[Unit]
+Description=Verifica las copias de seguridad de VIGIIAP (existen, son recientes y se pueden leer)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/vigiiap-vigilante
+ExecStart=/usr/local/sbin/vigiiap-verificar-respaldos
+TimeoutStartSec=300

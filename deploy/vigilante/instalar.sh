@@ -13,6 +13,9 @@ install -d -m 0755 /usr/local/lib/vigiiap-vigilante /var/lib/vigiiap-vigilante/p
 install -m 0644 "$AQUI/avisar-correo.mjs" /usr/local/lib/vigiiap-vigilante/avisar-correo.mjs
 install -m 0644 "$AQUI/vigiiap-vigilante.service" /etc/systemd/system/vigiiap-vigilante.service
 install -m 0644 "$AQUI/vigiiap-vigilante.timer" /etc/systemd/system/vigiiap-vigilante.timer
+install -m 0755 "$AQUI/verificar-respaldos.sh" /usr/local/sbin/vigiiap-verificar-respaldos
+install -m 0644 "$AQUI/vigiiap-respaldos.service" /etc/systemd/system/vigiiap-respaldos.service
+install -m 0644 "$AQUI/vigiiap-respaldos.timer" /etc/systemd/system/vigiiap-respaldos.timer
 [ -f /etc/default/vigiiap-vigilante ] || printf '# Los avisos por correo salen por defecto a los super administradores. Opcional:\n# VIGILANTE_CORREOS=a@dominio,b@dominio  (si se define, los avisos van solo a estas direcciones)\n# VIGILANTE_AVISO_URL=https://...  (webhook)\n' > /etc/default/vigiiap-vigilante
 
 # Copia de referencia del proxy: solo se crea si hoy el sitio responde bien y no existe ya.
@@ -25,5 +28,5 @@ if [ ! -f "$ORO" ] && [ -f "$VIVO" ]; then
 fi
 
 systemctl daemon-reload
-systemctl enable --now vigiiap-vigilante.timer
-systemctl list-timers vigiiap-vigilante.timer --no-pager
+systemctl enable --now vigiiap-vigilante.timer vigiiap-respaldos.timer
+systemctl list-timers vigiiap-vigilante.timer vigiiap-respaldos.timer --no-pager

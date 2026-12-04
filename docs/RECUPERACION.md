@@ -44,10 +44,31 @@ Si alguien cambia a propósito la configuración de `vigiiap.iiap.org.co` en el 
 2. `curl -s http://127.0.0.1:47800/health/ready`: si falla, la pila interna; si responde y desde fuera no, el proxy de entrada.
 3. `curl -sk --resolve vigiiap.iiap.org.co:443:127.0.0.1 https://vigiiap.iiap.org.co/health/ready`: si devuelve HTML, el destino del proxy está mal. En el bloque de `vigiiap.iiap.org.co` el `proxy_pass` debe ser `http://vigiiap_nginx:80;` y mantener las cabeceras `Host`, `X-Real-IP`, `X-Forwarded-For` y `X-Forwarded-Proto`.
 4. `docker exec nginx nginx -t && docker exec nginx nginx -s reload`.
-5. Respaldos: base de datos a las 03:00 y copia externa a las 03:30 (cron del servidor).
+5. Respaldos: ver la sección 3.1.
+
+### 3.1 Copias de seguridad
+
+| Qué | Cuándo | Dónde | Cuánto se conserva |
+|---|---|---|---|
+| Volcado de la base de datos (`pg_dump -Fc`) | 03:00, cron `backup-db.sh` | `/root/vigiiap/backups/vigiiap-AAAAMMDD-HHMMSS.dump` | 15 días en el servidor |
+| Copia externa cifrada (rclone crypt) a Google Drive | 03:30, cron `backup-offsite.sh` | carpeta cifrada con `db/`, `config/` (variables y compose) y `minio/` (archivos subidos) | 30 días en `db/` y `config/`; `minio/` solo agrega |
+| Verificación diaria | 05:00, `vigiiap-respaldos.timer` | avisa por correo si algo falla | resumen semanal los lunes |
+
+La verificación (`verificar-respaldos.sh`) comprueba que la última copia local y la externa tengan menos de 30 horas, que la local no pese menos de la mitad que la anterior y que `pg_restore --list` pueda leerla. No modifica ninguna copia.
+
+**Restaurar la base** (en una base nueva, nunca encima de la de producción sin parar el backend):
+
+1. Elegir el volcado en `/root/vigiiap/backups/` o descargarlo de Drive con `rclone copy vigiiap-cifrado:db/<archivo> .`.
+2. `docker exec -i vigiiap_postgres pg_restore --list < archivo.dump | head` para confirmar que se lee.
+3. Crear una base vacía y restaurar: `docker exec -i vigiiap_postgres pg_restore -U <usuario> -d <base_nueva> --no-owner < archivo.dump`.
+4. Con la copia de `config/` se recuperan las claves (`.env.backend`): sin ellas los campos cifrados de la base no se pueden leer.
+
+Las claves de cifrado de rclone solo existen fuera del servidor; sin ellas la copia externa no se puede abrir. Guardarlas además en un gestor de contraseñas.
 
 ## 4. Pendiente de decisión (no lo hace este PR)
 
+- Respaldar los volúmenes de GeoServer y PostGIS (`despliegue_mapas_*`): las capas de los geovisores viven ahí y hoy no entran en ninguna copia.
+- Una instantánea de la VM completa en Proxmox, para recuperar el servidor entero y no solo sus datos.
 - Llevar el proxy de entrada a un compose versionado (hoy es un contenedor suelto).
 - Un aviso externo que no dependa del servidor (monitor desde fuera) para cuando se caiga la máquina entera, porque el vigilante vive en ella.
 - Reinicios por caída de energía del anfitrión (hubo cortes el 14 y 16 de octubre y el 30 de noviembre): revisar UPS o el arranque automático de la VM en Proxmox.
