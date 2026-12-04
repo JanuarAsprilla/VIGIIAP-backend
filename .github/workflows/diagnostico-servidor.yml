@@ -1,0 +1,63 @@
+name: Inventario para copias 15 (temporal, solo lectura, salida cifrada)
+
+# Flujo TEMPORAL: se borra al terminar. Solo lee tamaños, listados y el cupo de Drive, y cifra TODA la salida con un
+# certificado público, porque los registros de este repositorio son públicos.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/diagnostico-servidor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inventario:
+    name: Inventario para copias (detalle)
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Leer detalle y cifrar la salida
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 6m
+          script: |
+            t=$(mktemp)
+            cat > "$t" <<'CERT'
+            -----BEGIN CERTIFICATE-----
+            MIICrDCCAZQCCQDLUPZ3Fr5aJjANBgkqhkiG9w0BAQsFADAYMRYwFAYDVQQDDA1k
+            aWFnLXRlbXBvcmFsMB4XDTI2MTIwNDIyMDM0NFoXDTI2MTIwNjIyMDM0NFowGDEW
+            MBQGA1UEAwwNZGlhZy10ZW1wb3JhbDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
+            AQoCggEBAMQ15RGgS822P7crpw4W2sCWK50L2v4l78YQD9GoNlCUjBioAcxkpoKt
+            XyIdNpze+wYdhzKdCWiNt8mOBHxRnMnRNwqDwkF9ibbg3onoNPnCfFXINT1Ufd2f
+            cIyI5C7/JMPyBw1byU9f47/UQ9J/qJ28TucShjYhHwD+rGWTkRhx6RipF/fTOIC1
+            sd0QFW7A5H3ySXbPL7KndiTqeXlGZb4DfPN5e+FKiKGtWMcj8aMC6esWMBV4UCWT
+            9y/uLU7lYzdzF3R7uaUkE/wEABS9xybHmqqYeOJZdykzka8KhoKhjjlJi7O2bX25
+            zuG63Eg3hZrCyz386pxcPdF1Qr0ox60CAwEAATANBgkqhkiG9w0BAQsFAAOCAQEA
+            oY5XOkERmyEGFdN+iGMisp/KRkyGnWkf83Fm7kG1Qu3wc3HtnmTJHEQ9gkclIrX/
+            KhoVH9SewAwXlwBHA5rjS0mv3laq9oqzgRxFjN3MgaQLxN12mV+oTjNLcBDpGnRZ
+            szNmJ0KOFxKRGW2sSN2tvif+yBF89ka7UEssHO3mAOIlgyDupAT1CB4zewhb7WKA
+            L/GMFvM3DpZxVvGFzRfsAnDdPDqKJbp9ujNWg4fnhCC4zCuZ0YHMeR1wR1ZHGBCQ
+            RNfcGOeUQS3b3d3pZQUWDn8Y/mvs9K25V/W01TjUymAvJQRodP67I2AhJdtyUJdM
+            4+TAg8k+3xy840TNKSbJVg==
+            -----END CERTIFICATE-----
+            CERT
+            {
+              g=/var/lib/docker/volumes/despliegue_mapas_geoserver_data/_data
+              echo "== geoserver_data (nivel 1)"; du -sh "$g"/* 2>/dev/null | sort -rh | head -15
+              echo "== geoserver_data/gwc (nivel 1)"; du -sh "$g"/gwc/* 2>/dev/null | sort -rh | head -8
+              echo "== gpkg en el host"; du -sh /root/despliegue_mapas/datos/gpkg 2>/dev/null; ls /root/despliegue_mapas/datos/gpkg 2>/dev/null | head -20
+              echo "== /root/despliegue_mapas"; ls -la /root/despliegue_mapas | head -25; du -sh /root/despliegue_mapas/* 2>/dev/null | sort -rh | head -8
+              echo "== /root/vigiiap/cargas"; du -sh /root/vigiiap/cargas; ls -la /root/vigiiap/cargas | head
+              echo "== /root/vigiiap/proxy"; ls -la /root/vigiiap/proxy
+              echo "== investigaciones"; du -sh /root/investigaciones 2>/dev/null; ls -la /root/investigaciones | head -15
+              echo "== usuario de pamas_postgis"; docker exec pamas_postgis sh -c 'echo ${POSTGRES_USER:-postgres}'
+              echo "== cupo de Drive"; rclone about gdrive: 2>&1 | head -6
+              echo "== hay pg_dump en pamas_postgis"; docker exec pamas_postgis pg_dump --version
+              echo "== cron completo de root (sin contraseñas)"; crontab -l 2>/dev/null | sed -E 's/(PASS|SECRET|KEY)=[^ ]*/\1=<oculto>/Ig'
+            } 2>&1 | openssl smime -encrypt -aes256 -binary -outform PEM "$t"
+            rm -f "$t"
