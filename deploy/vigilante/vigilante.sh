@@ -119,6 +119,8 @@ puede_reparar() {
   [ $((ahora - ultima)) -ge "$ESPERA_ENTRE_REPARACIONES_S" ]
 }
 
+[ "${1:-}" = "--avisar" ] && { avisar "${2:?falta el mensaje}"; exit 0; }
+
 fallos=0; [ -f "$ESTADO/fallos" ] && fallos="$(cat "$ESTADO/fallos")"
 
 if sano_interno && sano_borde; then
