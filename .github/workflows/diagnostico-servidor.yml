@@ -1,0 +1,67 @@
+name: Inventario para copias 14 (temporal, solo lectura, salida cifrada)
+
+# Flujo TEMPORAL: se borra al terminar. Solo lee scripts de copia, tamaños de volúmenes y bases del servidor, y cifra
+# TODA la salida con un certificado público, porque los registros de este repositorio son públicos.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/diagnostico-servidor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inventario:
+    name: Inventario para copias
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Leer inventario y cifrar la salida
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 6m
+          script: |
+            t=$(mktemp)
+            cat > "$t" <<'CERT'
+            -----BEGIN CERTIFICATE-----
+            MIICrDCCAZQCCQDLUPZ3Fr5aJjANBgkqhkiG9w0BAQsFADAYMRYwFAYDVQQDDA1k
+            aWFnLXRlbXBvcmFsMB4XDTI2MTIwNDIyMDM0NFoXDTI2MTIwNjIyMDM0NFowGDEW
+            MBQGA1UEAwwNZGlhZy10ZW1wb3JhbDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
+            AQoCggEBAMQ15RGgS822P7crpw4W2sCWK50L2v4l78YQD9GoNlCUjBioAcxkpoKt
+            XyIdNpze+wYdhzKdCWiNt8mOBHxRnMnRNwqDwkF9ibbg3onoNPnCfFXINT1Ufd2f
+            cIyI5C7/JMPyBw1byU9f47/UQ9J/qJ28TucShjYhHwD+rGWTkRhx6RipF/fTOIC1
+            sd0QFW7A5H3ySXbPL7KndiTqeXlGZb4DfPN5e+FKiKGtWMcj8aMC6esWMBV4UCWT
+            9y/uLU7lYzdzF3R7uaUkE/wEABS9xybHmqqYeOJZdykzka8KhoKhjjlJi7O2bX25
+            zuG63Eg3hZrCyz386pxcPdF1Qr0ox60CAwEAATANBgkqhkiG9w0BAQsFAAOCAQEA
+            oY5XOkERmyEGFdN+iGMisp/KRkyGnWkf83Fm7kG1Qu3wc3HtnmTJHEQ9gkclIrX/
+            KhoVH9SewAwXlwBHA5rjS0mv3laq9oqzgRxFjN3MgaQLxN12mV+oTjNLcBDpGnRZ
+            szNmJ0KOFxKRGW2sSN2tvif+yBF89ka7UEssHO3mAOIlgyDupAT1CB4zewhb7WKA
+            L/GMFvM3DpZxVvGFzRfsAnDdPDqKJbp9ujNWg4fnhCC4zCuZ0YHMeR1wR1ZHGBCQ
+            RNfcGOeUQS3b3d3pZQUWDn8Y/mvs9K25V/W01TjUymAvJQRodP67I2AhJdtyUJdM
+            4+TAg8k+3xy840TNKSbJVg==
+            -----END CERTIFICATE-----
+            CERT
+            {
+              echo "== backup-db.sh"; sed -E 's/(PASSWORD|PASS|SECRET|KEY)=.*/\1=<oculto>/I' /root/vigiiap/backup-db.sh
+              echo "== backup-offsite.sh"; sed -E 's/(PASSWORD|PASS|SECRET|KEY)=.*/\1=<oculto>/I' /root/vigiiap/backup-offsite.sh
+              echo "== /root/vigiiap"; ls -la /root/vigiiap | head -40
+              echo "== tamaño de volumenes docker"
+              for v in $(docker volume ls -q); do printf '%s  ' "$v"; du -sh "/var/lib/docker/volumes/$v/_data" 2>/dev/null | cut -f1; done
+              echo "== montajes de los contenedores pamas"
+              for c in pamas_geoserver pamas_geonetwork pamas_postgis pamas_elasticsearch investigaciones_web; do
+                echo "-- $c"; docker inspect -f '{{range .Mounts}}{{.Type}} {{.Name}} {{.Source}} -> {{.Destination}}{{"\n"}}{{end}}' "$c" 2>/dev/null
+              done
+              echo "== bases en pamas_postgis"
+              docker exec pamas_postgis sh -c 'psql -U "${POSTGRES_USER:-postgres}" -Atc "select datname, pg_size_pretty(pg_database_size(datname)) from pg_database where not datistemplate"' 2>&1 | head
+              echo "== bases en vigiiap_postgres"
+              docker exec vigiiap_postgres sh -c 'psql -U "${POSTGRES_USER:-postgres}" -Atc "select datname, pg_size_pretty(pg_database_size(datname)) from pg_database where not datistemplate"' 2>&1 | head
+              echo "== compose y proxy fuera de /root/vigiiap"
+              find /root /opt /srv -maxdepth 3 \( -name 'docker-compose*.yml' -o -name 'compose*.y*ml' \) 2>/dev/null | head -20
+              echo "== disco"; df -h / | tail -1
+            } 2>&1 | openssl smime -encrypt -aes256 -binary -outform PEM "$t"
+            rm -f "$t"
