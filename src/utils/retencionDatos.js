@@ -1,10 +1,12 @@
 import { query } from '../config/database.js';
 import logger from './logger.js';
 import { conBloqueo } from './bloqueoTareas.js';
+import { consolidarPendientes } from '../modules/analitica/historial.js';
 
 /**
  * Retención de los datos personales de la analítica: la IP de cada sesión se borra pasado un
- * plazo corto y la sesión completa (con sus vistas, por ON DELETE CASCADE) pasado uno largo.
+ * plazo corto y la sesión completa (con sus vistas, por ON DELETE CASCADE) pasado uno largo, y solo si su día
+ * ya está en el historial permanente (analytics_resumen_diario), que se conserva sin límite.
  * La ubicación aproximada se conserva mientras exista la sesión.
  */
 const DIAS_RETENCION_IP = Number(process.env.ANALITICA_IP_RETENCION_DIAS) || 90;
@@ -22,7 +24,8 @@ export async function purgarAnalitica() {
   );
   const sesiones = await query(
     `DELETE FROM analytics_sessions
-     WHERE primera_visita_en < NOW() - make_interval(days => $1)`,
+     WHERE primera_visita_en < NOW() - make_interval(days => $1)
+       AND (primera_visita_en AT TIME ZONE 'America/Bogota')::date IN (SELECT dia FROM analytics_resumen_diario)`,
     [DIAS_RETENCION_SESION],
   );
   const resultado = { ipsBorradas: ips.rowCount ?? 0, sesionesBorradas: sesiones.rowCount ?? 0 };
@@ -79,7 +82,7 @@ export async function purgarRegistros() {
 }
 
 async function ejecutarSinFallar() {
-  for (const [nombre, tarea] of [['retencion_analitica', purgarAnalitica], ['retencion_registros', purgarRegistros]]) {
+  for (const [nombre, tarea] of [['resumen_analitica', consolidarPendientes], ['retencion_analitica', purgarAnalitica], ['retencion_registros', purgarRegistros]]) {
     try {
       await conBloqueo(nombre, tarea);
     } catch (err) {

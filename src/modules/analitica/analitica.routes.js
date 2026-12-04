@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   pageview, evento, resumen, paginasTop, dispositivos, fuentesTrafico, entradaSalida, ubicaciones, sesionesRecientes,
-  eventosTop, tiempoReal, embudos, flujoNavegacion, comparativa, permanencia, actividadHoraria, recursosPorEvento,
+  eventosTop, tiempoReal, embudos, flujoNavegacion, comparativa, permanencia, actividadHoraria, recursosPorEvento, historial,
 } from './analitica.controller.js';
 import { authenticate, authorize } from '../../middlewares/auth.js';
 import { requireModulo } from '../../middlewares/requireModulo.js';
@@ -35,6 +35,7 @@ router.get('/tiempo-real',      authenticate, authorize('admin_sig'), requireMod
 router.get('/permanencia',      authenticate, authorize('admin_sig'), requireModulo('actividad', 'ver'), permanencia);
 router.get('/actividad-horaria', authenticate, authorize('admin_sig'), requireModulo('actividad', 'ver'), actividadHoraria);
 router.get('/recursos-por-evento', authenticate, authorize('admin_sig'), requireModulo('actividad', 'ver'), recursosPorEvento);
+router.get('/historial',        authenticate, authorize('admin_sig'), requireModulo('actividad', 'ver'), historial);
 router.get('/sesiones-recientes', authenticate, authorize('admin_sig'), requireModulo('actividad', 'ver'), sesionesRecientes);
 
 export default router;
