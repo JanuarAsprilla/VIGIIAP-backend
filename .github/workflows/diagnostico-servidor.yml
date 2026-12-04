@@ -1,0 +1,73 @@
+name: Estado de las copias de seguridad 12 (temporal, solo lectura, salida cifrada)
+
+# Flujo TEMPORAL: se borra al terminar. Solo lee el estado de las copias de seguridad del servidor y cifra TODA la
+# salida con un certificado público, porque los registros de este repositorio son públicos.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/diagnostico-servidor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  copias:
+    name: Estado de las copias de seguridad
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Leer estado de copias y cifrar la salida
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 6m
+          script: |
+            t=$(mktemp)
+            cat > "$t" <<'CERT'
+            -----BEGIN CERTIFICATE-----
+            MIICrDCCAZQCCQD2Qfc508vcOzANBgkqhkiG9w0BAQsFADAYMRYwFAYDVQQDDA1k
+            aWFnLXRlbXBvcmFsMB4XDTI2MTIwNDIwMTI0M1oXDTI2MTIwNjIwMTI0M1owGDEW
+            MBQGA1UEAwwNZGlhZy10ZW1wb3JhbDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
+            AQoCggEBAMUUu9KbUUK+khYlmXm8QQEFy6XyZDMOAJUZarsl4uyWdRUk6wH5Ajx+
+            dnKKy4HmOtZ52l32ivZ2yzy14DIiCo5VrSXCCeA7o4+oF8QXhtTW2fi/z5KqJh6C
+            vJY4bgxZz+OdQ9O6YKFduo7BMfEwdZynIrPtoutpUaDxfhImE8p7U2d0EKPgSv8A
+            a0Jje09pb8HSEzGaLZkl53ZVatv6KBvkuXLYpv3A92CcqCit7BtbGiG3ZNwhfYwW
+            IjM13tYdHbAP/7lrygy91kDeGgZNsszUIl9VBzPXX0cz9xUDcN+qVBWBeBLSD364
+            ErgpD3bPvyEgneWjruomY+0MmdBGI5MCAwEAATANBgkqhkiG9w0BAQsFAAOCAQEA
+            qa/y/iLIOwRzrJaFzkNS9T1W1V4zrQz/dDiADFptR5icODm5CgTrse9WjakDqU++
+            CjvtL/F+edNtiA36ETmoPP2o8OwlJnTu4Z8UaZ/bA1n3kzPROzSIiMI1iiHdCMOI
+            /lIR5p7nlvdEkarwLFMBhtTLbkx6huYbKta4cZ7H10iGxokT0zGBc2n4Wdu5B6KP
+            UenGXMR4zpNMZWFleZWNu+1Eoc+4Es32ae5MIuYVr6x10vODKLl0V/VVcFIP8TM5
+            YwigSIOY25v33N60MA+9eSO6eaxhJ8KP/NAuG5n2ukzEMoHR90mUgtCRr4Mk8RwU
+            nh6Mv+vCn7wFmNa5+29+tQ==
+            -----END CERTIFICATE-----
+            CERT
+            {
+              echo "== fecha del servidor"; date -Is
+              echo "== disco"; df -h / | tail -2
+              echo "== cron de root (solo lineas de copia)"; crontab -l 2>/dev/null | grep -iE 'backup|respaldo|dump|rclone' || echo "(ninguna)"
+              echo "== scripts y carpetas de copia en /root/vigiiap"
+              find /root/vigiiap -maxdepth 2 \( -iname '*backup*' -o -iname '*respaldo*' -o -iname '*dump*' \) 2>/dev/null | head -30
+              for d in $(find /root/vigiiap -maxdepth 2 -type d \( -iname '*backup*' -o -iname '*respaldo*' \) 2>/dev/null | head -3); do
+                echo "== contenido de $d"; ls -lat "$d" | head -15; du -sh "$d"
+              done
+              for f in $(find /root/vigiiap -maxdepth 2 -type f -name '*.log' \( -iname '*backup*' -o -iname '*respaldo*' \) 2>/dev/null | head -4); do
+                echo "== ultimas lineas de $f"; tail -n 12 "$f" | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<correo>/g'
+              done
+              echo "== rclone: remotos y tamaño por carpeta (sin tocar la configuracion)"
+              if command -v rclone >/dev/null; then
+                rclone listremotes 2>/dev/null
+                for r in $(rclone listremotes 2>/dev/null); do
+                  for c in db config minio; do
+                    printf '%s%s: ' "$r" "$c"; timeout 60 rclone size "${r}${c}" 2>&1 | tr '\n' ' ' | cut -c1-160; echo
+                  done
+                done
+              else echo "rclone no instalado"; fi
+              echo "== contenedores en marcha"; docker ps --format '{{.Names}}  {{.Status}}' 2>/dev/null
+              echo "== volumenes docker"; docker volume ls --format '{{.Name}}' 2>/dev/null | head -20
+            } 2>&1 | openssl smime -encrypt -aes256 -binary -outform PEM "$t"
+            rm -f "$t"
