@@ -1,0 +1,81 @@
+name: Aplicar vigilante y verificación de copias 13 (temporal, salida cifrada)
+
+# Flujo TEMPORAL: se borra al terminar. Descarga de main (repositorio público) el vigilante y la verificación de copias,
+# los reinstala, fija el destino de los avisos desde un secreto (la dirección no está en el repositorio), ejecuta la
+# verificación una vez y envía un correo de prueba. Salida cifrada.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/diagnostico-servidor.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  aplicar:
+    name: Aplicar vigilante y verificación de copias
+    if: github.actor == 'JanuarAsprilla'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Instalar, configurar, probar y cifrar la salida
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          CORREOS: ${{ secrets.VIGILANTE_CORREOS_TMP }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: CORREOS
+          command_timeout: 6m
+          script: |
+            t=$(mktemp)
+            cat > "$t" <<'CERT'
+            -----BEGIN CERTIFICATE-----
+            MIICrDCCAZQCCQD2Qfc508vcOzANBgkqhkiG9w0BAQsFADAYMRYwFAYDVQQDDA1k
+            aWFnLXRlbXBvcmFsMB4XDTI2MTIwNDIwMTI0M1oXDTI2MTIwNjIwMTI0M1owGDEW
+            MBQGA1UEAwwNZGlhZy10ZW1wb3JhbDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
+            AQoCggEBAMUUu9KbUUK+khYlmXm8QQEFy6XyZDMOAJUZarsl4uyWdRUk6wH5Ajx+
+            dnKKy4HmOtZ52l32ivZ2yzy14DIiCo5VrSXCCeA7o4+oF8QXhtTW2fi/z5KqJh6C
+            vJY4bgxZz+OdQ9O6YKFduo7BMfEwdZynIrPtoutpUaDxfhImE8p7U2d0EKPgSv8A
+            a0Jje09pb8HSEzGaLZkl53ZVatv6KBvkuXLYpv3A92CcqCit7BtbGiG3ZNwhfYwW
+            IjM13tYdHbAP/7lrygy91kDeGgZNsszUIl9VBzPXX0cz9xUDcN+qVBWBeBLSD364
+            ErgpD3bPvyEgneWjruomY+0MmdBGI5MCAwEAATANBgkqhkiG9w0BAQsFAAOCAQEA
+            qa/y/iLIOwRzrJaFzkNS9T1W1V4zrQz/dDiADFptR5icODm5CgTrse9WjakDqU++
+            CjvtL/F+edNtiA36ETmoPP2o8OwlJnTu4Z8UaZ/bA1n3kzPROzSIiMI1iiHdCMOI
+            /lIR5p7nlvdEkarwLFMBhtTLbkx6huYbKta4cZ7H10iGxokT0zGBc2n4Wdu5B6KP
+            UenGXMR4zpNMZWFleZWNu+1Eoc+4Es32ae5MIuYVr6x10vODKLl0V/VVcFIP8TM5
+            YwigSIOY25v33N60MA+9eSO6eaxhJ8KP/NAuG5n2ukzEMoHR90mUgtCRr4Mk8RwU
+            nh6Mv+vCn7wFmNa5+29+tQ==
+            -----END CERTIFICATE-----
+            CERT
+            {
+              d=$(mktemp -d)
+              base=https://raw.githubusercontent.com/JanuarAsprilla/VIGIIAP-backend/main/deploy/vigilante
+              for f in vigilante.sh instalar.sh avisar-correo.mjs verificar-respaldos.sh vigiiap-vigilante.service vigiiap-vigilante.timer vigiiap-respaldos.service vigiiap-respaldos.timer; do
+                curl -fsS -m 30 -o "$d/$f" "$base/$f" || { echo "ABORTA: no se pudo descargar $f"; exit 0; }
+              done
+              bash -n "$d/vigilante.sh" && bash -n "$d/instalar.sh" && bash -n "$d/verificar-respaldos.sh" || { echo "ABORTA: sintaxis"; exit 0; }
+              [ -n "$CORREOS" ] || { echo "ABORTA: el secreto de correos llegó vacío"; exit 0; }
+              echo "== reinstalando"; (cd "$d" && bash instalar.sh) 2>&1 | grep -v '^$'
+              echo "== destino de los avisos"
+              cfg=/etc/default/vigiiap-vigilante
+              grep -v '^VIGILANTE_CORREOS=' "$cfg" > "$d/cfg" 2>/dev/null || true
+              printf 'VIGILANTE_CORREOS=%s\n' "$CORREOS" >> "$d/cfg"
+              install -m 0644 "$d/cfg" "$cfg"
+              grep -c '^VIGILANTE_CORREOS=' "$cfg"
+              echo "== verificacion de copias (debe salir sana)"
+              /usr/local/sbin/vigiiap-verificar-respaldos 2>&1 | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<correo>/g'; echo "salida=${PIPESTATUS[0]}"
+              echo "== vigilante primera ejecucion"; /usr/local/sbin/vigiiap-vigilante; echo "salida=$?"
+              echo "== correo de prueba (solo a la direccion configurada)"
+              set -a; . "$cfg"; set +a
+              salida_envio=$(VIGILANTE_ASUNTO="VIGIIAP: prueba del vigilante" \
+                VIGILANTE_TEXTO="Correo de prueba del vigilante de VIGIIAP. Si lo recibes aquí, los avisos de caída, recuperación y copias de seguridad llegan a esta dirección." \
+                docker exec -i -e VIGILANTE_ASUNTO -e VIGILANTE_TEXTO -e VIGILANTE_CORREOS vigiiap_backend node --input-type=module < /usr/local/lib/vigiiap-vigilante/avisar-correo.mjs 2>&1); rc=$?
+              echo "$salida_envio" | tail -3 | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<correo>/g'
+              echo "salida del envio=$rc"
+              echo "== temporizadores"; systemctl list-timers vigiiap-vigilante.timer vigiiap-respaldos.timer --no-pager | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<correo>/g'
+              rm -rf "$d"
+            } 2>&1 | openssl smime -encrypt -aes256 -binary -outform PEM "$t"
+            rm -f "$t"
