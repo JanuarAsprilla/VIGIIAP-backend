@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.15.0...v1.16.0) (2026-12-04)
+
+
+### Features
+
+* **analitica:** historial permanente de uso (resumen diario) ([#409](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/409)) ([159c337](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/159c3377d00904d4e57b1f0a08ef489083a69f11))
+
 ## [1.15.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.14.0...v1.15.0) (2026-12-03)
 
 
