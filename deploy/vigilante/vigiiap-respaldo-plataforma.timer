@@ -1,0 +1,10 @@
+[Unit]
+Description=Respaldo diario de la plataforma de VIGIIAP, después de la copia externa de las 03:30
+
+[Timer]
+OnCalendar=*-*-* 03:45:00
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
