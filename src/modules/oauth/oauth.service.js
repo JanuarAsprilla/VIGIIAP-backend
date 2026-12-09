@@ -17,7 +17,7 @@ import logger from '../../utils/logger.js';
 // igual — por eso el state también lleva el hash de una cookie httpOnly que
 // solo existe en el navegador que inició el flujo.
 function signState(providerId, nonce, csrfCookieHash) {
-  return jwt.sign({ provider: providerId, nonce, csrf: csrfCookieHash }, process.env.JWT_SECRET, { expiresIn: '10m' });
+  return jwt.sign({ provider: providerId, nonce, csrf: csrfCookieHash }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '10m' });
 }
 
 function hashCsrfCookie(valor) {
@@ -27,7 +27,7 @@ function hashCsrfCookie(valor) {
 function verifyState(rawState, expectedProvider, csrfCookieValor) {
   let payload;
   try {
-    payload = jwt.verify(rawState, process.env.JWT_SECRET);
+    payload = jwt.verify(rawState, process.env.JWT_SECRET, { algorithms: ['HS256'] });
   } catch {
     throw Object.assign(new Error('El enlace de inicio de sesión expiró o no es válido. Intenta de nuevo.'), { status: 400 });
   }
