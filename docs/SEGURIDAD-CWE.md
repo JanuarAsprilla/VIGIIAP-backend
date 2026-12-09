@@ -29,7 +29,7 @@ Las debilidades de memoria del Top 25 (787, 416, 125, 120, 121, 122, 476) no apl
 1. Decidir qué hacer con el puerto 47801 (`investigaciones`, otro proyecto): enlazarlo a `127.0.0.1` y servirlo solo por su dominio, o dejarlo.
 2. Definir `CSRF_SECRET` en el servidor tras fusionar el PR correspondiente.
 3. Subir la etapa de compilación del frontend a Node 22 o 24.
-4. Una prueba automática que recorra todas las rutas y verifique 401/403 sin los permisos correctos.
+4. ~~Una prueba automática que recorra todas las rutas~~ Hecho: `tests/autorizacion.matriz.test.js` verifica 401 sin credenciales, 403 al rol sin permiso y la exclusividad del super administrador; una ruta nueva sin autenticación hace fallar el CI.
 5. `zod` en los 7 controladores que aún validan a mano.
 6. Contenedores sin root, con límites de recursos y sistema de archivos de solo lectura donde sea posible; usar una cuenta de servicio de MinIO con acceso solo a sus buckets en lugar del usuario root.
 7. Prueba de penetración externa antes de dar la plataforma por cerrada.
