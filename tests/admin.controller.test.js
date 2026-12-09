@@ -319,6 +319,21 @@ describe('admin.controller → stats()', () => {
     expect(body).toHaveProperty('solicitudesPendientes');
   });
 
+  it('incluye el desglose de usuarios por rol, activos y sin el super administrador', async () => {
+    query.mockImplementation(async (sql) => (
+      sql.includes('GROUP BY rol')
+        ? { rows: [{ rol: 'admin_sig', count: '3' }, { rol: 'institucional', count: '1' }, { rol: 'publico', count: '1' }] }
+        : { rows: [{ count: '5' }] }
+    ));
+    const r = res();
+    await stats({}, r, mockNext);
+
+    expect(r.json.mock.calls[0][0].usuariosPorRol).toEqual({ admin_sig: 3, institucional: 1, publico: 1 });
+    const sqlPorRol = query.mock.calls.map(([s]) => s).find((s) => s.includes('GROUP BY rol'));
+    expect(sqlPorRol).toContain('activo = true');
+    expect(sqlPorRol).toContain("rol != 'super_admin'");
+  });
+
   it('llama next(err) si query lanza', async () => {
     query.mockRejectedValue(new Error('db'));
     await stats({}, res(), mockNext);

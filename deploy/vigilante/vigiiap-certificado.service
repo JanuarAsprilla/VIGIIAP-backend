@@ -1,0 +1,10 @@
+[Unit]
+Description=Renueva el certificado HTTPS de VIGIIAP (certbot --webroot) y recarga el proxy
+After=docker.service network-online.target
+Wants=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/vigiiap-vigilante
+ExecStart=/bin/sh -c 'exec /usr/local/sbin/vigiiap-renovar-certificado >> /root/vigiiap/renovar-certificado.log 2>&1'
+TimeoutStartSec=20min

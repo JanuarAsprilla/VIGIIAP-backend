@@ -111,8 +111,9 @@ export async function stats(req, res, next) {
     if (_statsCache && Date.now() - _statsCacheAt < 30_000) {
       return res.json(_statsCache);
     }
-    const [usuarios, solicitudes, documentos, mapas, visitantes] = await Promise.all([
+    const [usuarios, porRol, solicitudes, documentos, mapas, visitantes] = await Promise.all([
       query("SELECT COUNT(*) FROM usuarios WHERE activo = true AND rol != 'super_admin'"),
+      query("SELECT rol, COUNT(*) FROM usuarios WHERE activo = true AND rol != 'super_admin' GROUP BY rol"),
       query("SELECT COUNT(*) FROM solicitudes WHERE estado IN ('pendiente','en_revision')"),
       query('SELECT COUNT(*) FROM documentos WHERE activo = true'),
       query('SELECT COUNT(*) FROM mapas WHERE activo = true AND deleted_at IS NULL'),
@@ -121,6 +122,7 @@ export async function stats(req, res, next) {
 
     const result = {
       usuarios:              Number(usuarios.rows[0].count),
+      usuariosPorRol:        Object.fromEntries(porRol.rows.filter((f) => f.rol).map((f) => [f.rol, Number(f.count)])),
       solicitudesPendientes: Number(solicitudes.rows[0].count),
       documentos:            Number(documentos.rows[0].count),
       mapasPublicados:       Number(mapas.rows[0].count),
