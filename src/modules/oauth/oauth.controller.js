@@ -5,7 +5,7 @@ import {
   REFRESH_COOKIE_NAME, refreshCookieOptions,
 } from '../../utils/cookieOptions.js';
 import { notifyVerificacionEmail } from '../../utils/mailer.js';
-import logger from '../../utils/logger.js'; import { enmascararCorreo } from '../../utils/enmascararCorreo.js';
+import logger from '../../utils/logger.js';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'https://vigiiap.iiap.org.co';
 // Debe cubrir el retorno del proveedor (/api/v1/auth/oauth/<proveedor>/callback): con '/api/auth/oauth' el navegador no
@@ -93,12 +93,12 @@ export async function callback(req, res) {
       // se envía aquí, no en el servicio, igual que register() en
       // auth.controller.js: el token original solo existe en este valor de
       // retorno, nunca se guarda en claro.
-      logger.info(`[oauth] Cuenta nueva vía ${provider} pendiente de verificar correo: ${enmascararCorreo(result.email)}`);
+      logger.info(`[oauth] Cuenta nueva vía ${provider} pendiente de verificar correo`);
       notifyVerificacionEmail({
         email: result.email,
         nombre: result.nombre,
         verificationToken: result.verificationToken,
-      }).catch((err) => logger.error(`[oauth] Error enviando verificación a ${enmascararCorreo(result.email)}:`, err.message));
+      }).catch((err) => logger.error(`[oauth] Error enviando verificación:`, err.message));
       return res.redirect(`${FRONTEND_URL}/?oauthError=EMAIL_VERIFICATION_SENT`);
     }
 
