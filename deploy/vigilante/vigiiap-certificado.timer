@@ -1,0 +1,11 @@
+[Unit]
+Description=Revisa y renueva el certificado HTTPS de VIGIIAP dos veces al día
+
+[Timer]
+OnCalendar=*-*-* 03:10:00
+OnCalendar=*-*-* 15:10:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -19,6 +19,9 @@ install -m 0644 "$AQUI/vigiiap-respaldos.timer" /etc/systemd/system/vigiiap-resp
 install -m 0755 "$AQUI/respaldo-plataforma.sh" /usr/local/sbin/vigiiap-respaldo-plataforma
 install -m 0644 "$AQUI/vigiiap-respaldo-plataforma.service" /etc/systemd/system/vigiiap-respaldo-plataforma.service
 install -m 0644 "$AQUI/vigiiap-respaldo-plataforma.timer" /etc/systemd/system/vigiiap-respaldo-plataforma.timer
+install -m 0755 "$AQUI/renovar-certificado.sh" /usr/local/sbin/vigiiap-renovar-certificado
+install -m 0644 "$AQUI/vigiiap-certificado.service" /etc/systemd/system/vigiiap-certificado.service
+install -m 0644 "$AQUI/vigiiap-certificado.timer" /etc/systemd/system/vigiiap-certificado.timer
 [ -f /etc/default/vigiiap-vigilante ] || printf '# Los avisos por correo salen por defecto a los super administradores. Opcional:\n# VIGILANTE_CORREOS=a@dominio,b@dominio  (si se define, los avisos van solo a estas direcciones)\n# VIGILANTE_AVISO_URL=https://...  (webhook)\n' > /etc/default/vigiiap-vigilante
 
 # Copia de referencia del proxy: solo se crea si hoy el sitio responde bien y no existe ya.
@@ -31,5 +34,5 @@ if [ ! -f "$ORO" ] && [ -f "$VIVO" ]; then
 fi
 
 systemctl daemon-reload
-systemctl enable --now vigiiap-vigilante.timer vigiiap-respaldos.timer vigiiap-respaldo-plataforma.timer
-systemctl list-timers vigiiap-vigilante.timer vigiiap-respaldos.timer vigiiap-respaldo-plataforma.timer --no-pager
+systemctl enable --now vigiiap-vigilante.timer vigiiap-respaldos.timer vigiiap-respaldo-plataforma.timer vigiiap-certificado.timer
+systemctl list-timers vigiiap-vigilante.timer vigiiap-respaldos.timer vigiiap-respaldo-plataforma.timer vigiiap-certificado.timer --no-pager
