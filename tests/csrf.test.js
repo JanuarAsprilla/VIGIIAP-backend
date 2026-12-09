@@ -125,3 +125,19 @@ describe('middlewares/csrf — csrfProtection', () => {
     expect(r.status).toHaveBeenCalledWith(403);
   });
 });
+
+describe('utils/csrf — clave separada', () => {
+  it('con CSRF_SECRET el token ya no depende del JWT_SECRET y la verificación sigue funcionando', () => {
+    const antes = process.env.CSRF_SECRET;
+    const sinSecreto = generateCsrfToken('access-token');
+    process.env.CSRF_SECRET = 'clave-csrf-independiente';
+    try {
+      const conSecreto = generateCsrfToken('access-token');
+      expect(conSecreto).not.toBe(sinSecreto);
+      expect(verifyCsrfToken('access-token', conSecreto)).toBe(true);
+      expect(verifyCsrfToken('access-token', sinSecreto)).toBe(false);
+    } finally {
+      if (antes === undefined) delete process.env.CSRF_SECRET; else process.env.CSRF_SECRET = antes;
+    }
+  });
+});
