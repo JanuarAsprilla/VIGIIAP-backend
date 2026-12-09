@@ -90,3 +90,9 @@ El servidor es un contenedor de Proxmox cuyo `/etc/resolv.conf` se regenera al a
 - Llevar el proxy de entrada a un compose versionado (hoy es un contenedor suelto).
 - Un aviso externo que no dependa del servidor (monitor desde fuera) para cuando se caiga la máquina entera, porque el vigilante vive en ella.
 - Reinicios por caída de energía del anfitrión (hubo cortes el 14 y 16 de octubre y el 30 de noviembre): revisar UPS o el arranque automático de la VM en Proxmox.
+
+### 3.5 Puertos y recreación de contenedores
+
+Solo 22, 80 y 443 deben estar abiertos a internet. MinIO (9000) y la entrada interna de la aplicación (47800) escuchan solo en `127.0.0.1` (ver `docker-compose.yml`); el backend habla con MinIO por la red interna (`S3_ENDPOINT=http://minio:9000`). El puerto 47801 es de otro proyecto.
+
+Si se recrea `vigiiap_nginx` (por ejemplo al cambiar `ports` o la imagen), el proxy de entrada conserva la dirección anterior y responde 502: después de recrearlo hay que ejecutar `docker exec nginx nginx -s reload`.
