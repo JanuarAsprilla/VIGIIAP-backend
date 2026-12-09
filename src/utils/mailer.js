@@ -157,7 +157,7 @@ export async function enviarDirecto({ to, subject, html }) {
     throw Object.assign(new Error('SMTP no configurado'), { code: 'SMTP_NO_CONFIGURADO' });
   }
   const info = await transporter.sendMail({ from: await getFromAddress(), to, subject, html });
-  logger.info(`[mailer] Email enviado a ${to} — messageId: ${info.messageId}`);
+  logger.info(`[mailer] Email enviado — messageId: ${info.messageId}`);
   return info;
 }
 
@@ -170,15 +170,15 @@ async function send({ to, subject, html, reintentable = true }) {
     await enviarDirecto({ to, subject, html });
   } catch (err) {
     if (err.code === 'SMTP_NO_CONFIGURADO') {
-      logger.warn(`[mailer] SMTP no configurado (ni panel ni env vars) — email a ${to} omitido`);
+      logger.warn(`[mailer] SMTP no configurado (ni panel ni env vars) — email omitido`);
       return;
     }
-    logger.error(`[mailer] Error enviando email a ${to}:`, err.message);
+    logger.error(`[mailer] Error enviando email:`, err.message);
     if (!reintentable || !esReintentable(err)) return;
     try {
       await encolarFallo({ to, subject, html, error: err });
     } catch (errCola) {
-      logger.warn(`[mailer] No se pudo encolar el reintento para ${to}: ${errCola.message}`);
+      logger.warn(`[mailer] No se pudo encolar el reintento: ${errCola.message}`);
     }
   }
 }
