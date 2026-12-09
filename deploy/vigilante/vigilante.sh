@@ -14,6 +14,7 @@ AVISO_URL="${VIGILANTE_AVISO_URL:-}"
 FALLOS_PARA_REPARAR="${VIGILANTE_FALLOS_PARA_REPARAR:-2}"
 ESPERA_ENTRE_REPARACIONES_S="${VIGILANTE_ESPERA_S:-300}"
 SIMULAR="${VIGILANTE_SIMULAR:-0}"
+RED_VIGIIAP="${VIGILANTE_RED:-vigiiap_net}"
 PERSISTENTE="${VIGILANTE_PERSISTENTE:-/var/lib/vigiiap-vigilante}"
 PENDIENTES="${PERSISTENTE}/pendientes"
 AVISAR_MJS="${VIGILANTE_AVISAR_MJS:-/usr/local/lib/vigiiap-vigilante/avisar-correo.mjs}"
@@ -88,19 +89,41 @@ levantar_pila() {
 }
 
 recargar_borde() {
-  docker exec "$BORDE" nginx -t >/dev/null 2>&1 && ejecutar docker exec "$BORDE" nginx -s reload >/dev/null 2>&1
+  docker exec "$BORDE" nginx -t >/dev/null 2>&1 || return 1
+  if nginx_corriendo_borde; then ejecutar docker exec "$BORDE" nginx -s reload >/dev/null 2>&1
+  else ejecutar docker exec "$BORDE" nginx >/dev/null 2>&1; fi
 }
+
+nginx_corriendo_borde() { docker exec "$BORDE" sh -c 'ps | grep -q "[n]ginx: master"' >/dev/null 2>&1; }
 
 restaurar_vhost() {
   [ -f "$VHOST_ORO" ] && [ -f "$VHOST_VIVO" ] || return 1
   cmp -s "$VHOST_ORO" "$VHOST_VIVO" && return 1
+  # Si esta misma configuración ya falló la prueba de nginx, no se repite ni se acumulan copias idénticas.
+  local huella; huella="$(cksum < "$VHOST_VIVO")"
+  [ "$(cat "$ESTADO/vhost_fallido" 2>/dev/null)" = "$huella" ] && return 1
   local copia="${VHOST_VIVO}.vigilante-$(date -u +%Y%m%d%H%M%S)"
   ejecutar cp -p "$VHOST_VIVO" "$copia" || return 1
   ejecutar cp -p "$VHOST_ORO" "$VHOST_VIVO" || return 1
   if recargar_borde; then log "configuración del proxy restaurada desde la copia de referencia (anterior en $copia)"; return 0; fi
   ejecutar cp -p "$copia" "$VHOST_VIVO"; recargar_borde
+  ejecutar rm -f "$copia"; echo "$huella" > "$ESTADO/vhost_fallido"
   log "la copia de referencia no pasó nginx -t; se dejó la configuración anterior"
   return 1
+}
+
+# El proxy de entrada debe poder resolver a vigiiap_nginx: si el contenedor se recreó sin la red, se vuelve a conectar.
+asegurar_red_borde() {
+  docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$BORDE" 2>/dev/null | grep -qw "$RED_VIGIIAP" && return 0
+  log "el proxy ($BORDE) no estaba en la red $RED_VIGIIAP; conectándolo"
+  ejecutar docker network connect "$RED_VIGIIAP" "$BORDE" >/dev/null 2>&1
+}
+
+# Si el contenedor se reinició con una shell como proceso principal, nginx no vuelve solo: se arranca dentro.
+arrancar_nginx_borde() {
+  nginx_corriendo_borde && return 0
+  log "nginx no estaba corriendo dentro de $BORDE; arrancándolo"
+  recargar_borde
 }
 
 reparar_borde() {
@@ -109,6 +132,8 @@ reparar_borde() {
     ejecutar docker start "$BORDE" >/dev/null 2>&1; sleep 5
     sano_borde && return 0
   fi
+  asegurar_red_borde
+  arrancar_nginx_borde && sleep 2 && sano_borde && return 0
   restaurar_vhost && sleep 2 && sano_borde && return 0
   recargar_borde; sleep 2; sano_borde
 }
