@@ -52,6 +52,8 @@ Si alguien cambia a propósito la configuración de `vigiiap.iiap.org.co` en el 
 |---|---|---|---|
 | Volcado de la base de datos (`pg_dump -Fc`) | 03:00, cron `backup-db.sh` | `/root/vigiiap/backups/vigiiap-AAAAMMDD-HHMMSS.dump` | 15 días en el servidor |
 | Copia externa cifrada (rclone crypt) a Google Drive | 03:30, cron `backup-offsite.sh` | carpeta cifrada con `db/`, `config/` (variables y compose) y `minio/` (archivos subidos) | 30 días en `db/` y `config/`; `minio/` solo agrega |
+| Plataforma: bases `pamas` y `geonetwork` (PostGIS), configuración de GeoServer y GeoNetwork, proxy, certificados, `cargas`, `despliegue_mapas` e `investigaciones/docker-compose.yml` | 03:45, `vigiiap-respaldo-plataforma.timer` | `/root/vigiiap/backups-plataforma/` y, cifrado, `plataforma/` en Drive | 14 días en el servidor; 30 días en Drive |
+| Datos de capas de GeoServer (`data/`, ~3,7 GB) | 03:45, mismo respaldo | solo copia local en `backups-plataforma/geoserver-data/`; no caben en los 5 GB de Drive | espejo (se reemplaza) |
 | Verificación diaria | 05:00, `vigiiap-respaldos.timer` | avisa por correo si algo falla | resumen semanal los lunes |
 
 La verificación (`verificar-respaldos.sh`) comprueba que la última copia local y la externa tengan menos de 30 horas, que la local no pese menos de la mitad que la anterior y que `pg_restore --list` pueda leerla. No modifica ninguna copia.
@@ -67,7 +69,7 @@ Las claves de cifrado de rclone solo existen fuera del servidor; sin ellas la co
 
 ## 4. Pendiente de decisión (no lo hace este PR)
 
-- Respaldar los volúmenes de GeoServer y PostGIS (`despliegue_mapas_*`): las capas de los geovisores viven ahí y hoy no entran en ninguna copia.
+- Un destino fuera del servidor para los datos de capas de GeoServer (~3,7 GB): Drive tiene 5 GB en total. Con más cupo o un disco externo basta `RESPALDO_GEOSERVER_REMOTO=1` en `/etc/default/vigiiap-vigilante`.
 - Una instantánea de la VM completa en Proxmox, para recuperar el servidor entero y no solo sus datos.
 - Llevar el proxy de entrada a un compose versionado (hoy es un contenedor suelto).
 - Un aviso externo que no dependa del servidor (monitor desde fuera) para cuando se caiga la máquina entera, porque el vigilante vive en ella.
