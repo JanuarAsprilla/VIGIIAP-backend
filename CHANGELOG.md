@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.16.0...v1.17.0) (2026-12-04)
+
+
+### Features
+
+* **respaldos:** verificación diaria de copias de seguridad ([#414](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/414)) ([92c6cd5](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/92c6cd5fab60a0ec603af50a0d76d7ec31e415e5))
+
 ## [1.16.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.15.0...v1.16.0) (2026-12-04)
 
 
