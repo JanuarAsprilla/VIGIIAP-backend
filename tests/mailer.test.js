@@ -546,7 +546,7 @@ describe('send() — errores de transporte SMTP', () => {
     ).resolves.toBeUndefined();
 
     expect(logger.error).toHaveBeenCalledWith(
-      expect.stringContaining('[mailer] Error enviando email a u@test.co:'),
+      expect.stringContaining('[mailer] Error enviando email a u***@test.co:'),
       'SMTP connection timeout',
     );
   });
