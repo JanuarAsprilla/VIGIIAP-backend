@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.18.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.17.0...v1.18.0) (2026-12-09)
+
+
+### Features
+
+* **respaldos:** respaldo cifrado de la plataforma completa ([#423](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/423)) ([37dd699](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/37dd699d366ee3ef0110c4f63c6fa69c682725da))
+
+
+### Bug Fixes
+
+* **vigilante:** reparar el proxy sin nginx corriendo o fuera de la red de VIGIIAP ([#424](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/424)) ([7f94442](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/7f94442d66023d4ad27576c68c62378beb9987e6))
+
 ## [1.17.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.16.0...v1.17.0) (2026-12-04)
 
 
