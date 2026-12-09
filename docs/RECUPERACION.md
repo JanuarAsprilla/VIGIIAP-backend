@@ -67,6 +67,22 @@ La verificación (`verificar-respaldos.sh`) comprueba que la última copia local
 
 Las claves de cifrado de rclone solo existen fuera del servidor; sin ellas la copia externa no se puede abrir. Guardarlas además en un gestor de contraseñas.
 
+### 3.2 Certificado HTTPS
+
+El certificado de Let's Encrypt vive en el volumen `nginx-letsencrypt` (montado en `/etc/letsencrypt` del proxy). Se renueva con `vigiiap-certificado.timer` (03:10 y 15:10): `certbot renew` en un contenedor efímero con `--webroot` sobre el volumen `nginx-html`, y recarga nginx. El vhost del puerto 80 debe servir `/.well-known/acme-challenge/` y redirigir el resto a HTTPS (ver `vigiiap.iiap.org.co.conf.oro`). Avisa por el vigilante si la renovación falla o si faltan menos de 21 días. Probar sin riesgo: `docker run --rm -v nginx-letsencrypt:/etc/letsencrypt -v nginx-html:/usr/share/nginx/html certbot/certbot renew --dry-run`.
+
+### 3.3 Proxy de entrada: lo que no se debe perder
+
+El contenedor `nginx` debe: tener `nginx -g 'daemon off;'` como proceso principal (si es una shell, nginx no arranca tras un reinicio), estar en las redes `despliegue_mapas_pamas` y `vigiiap_net`, y montar `nginx-conf`, `nginx-html` y `nginx-letsencrypt`. Si se recrea, usar:
+
+`docker create --name nginx --network despliegue_mapas_pamas -p 80:80 -p 443:443 -v nginx-conf:/etc/nginx/conf.d/ -v nginx-html:/usr/share/nginx/html/ -v nginx-letsencrypt:/etc/letsencrypt --restart always nginx:1.31.10-alpine && docker network connect vigiiap_net nginx && docker start nginx`
+
+No borrar los volúmenes `nginx-*`: contienen el certificado y la configuración. El vigilante reconecta la red y arranca nginx si faltan.
+
+### 3.4 DNS del servidor
+
+El servidor es un contenedor de Proxmox cuyo `/etc/resolv.conf` se regenera al arrancar; llegó a apuntar solo al DNS de Tailscale del anfitrión (`100.100.100.100`), que no responde desde el contenedor: sin DNS fallan las copias a Drive, el correo y la renovación del certificado. Hoy está fijado a `1.1.1.1` y `8.8.8.8` con `/etc/.pve-ignore.resolv.conf` para que Proxmox no lo pise. Tras cambiar el DNS hay que reiniciar los contenedores que necesiten salir a internet (`vigiiap_backend`).
+
 ## 4. Pendiente de decisión (no lo hace este PR)
 
 - Un destino fuera del servidor para los datos de capas de GeoServer (~3,7 GB): Drive tiene 5 GB en total. Con más cupo o un disco externo basta `RESPALDO_GEOSERVER_REMOTO=1` en `/etc/default/vigiiap-vigilante`.
