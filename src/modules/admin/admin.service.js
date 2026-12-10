@@ -18,6 +18,7 @@ import { interpretarUserAgent } from '../../utils/userAgent.js';
 import { EXCLUIR_SUPER_ADMIN_AUDITORIA, ACCIONES_CRITICAS, condicionSeveridad, severidadDeAccion } from './auditoriaCatalogo.js';
 import { setMaintenanceState } from '../../middlewares/maintenanceMode.js';
 import { clearDynamicConfigCache, getAdminEmailFallback } from '../../config/dynamicConfig.js';
+import { CONDICION_PENDIENTE } from './solicitudesAcceso.service.js';
 
 /**
  * Genera una contraseña temporal criptográficamente segura.
@@ -43,7 +44,7 @@ const ROLES_ACTUALIZABLES = [...ROLES, 'admin_sig'];
  *  Para administradores usar listarAdministradores(). */
 export async function listarUsuarios(reqQuery) {
   const { limit, offset, meta } = paginate(reqQuery);
-  const { rol, activo, q } = reqQuery;
+  const { rol, activo, q, pendientes } = reqQuery;
   if (q && q.length > 200) throw Object.assign(new Error('Búsqueda demasiado larga (máx. 200 caracteres)'), { status: 400 });
   // admin_sig y super_admin nunca aparecen en la lista de usuarios finales —
   // tienen su propia vista dedicada (Gestión de Administradores).
@@ -64,23 +65,35 @@ export async function listarUsuarios(reqQuery) {
     conditions.push(`(nombre ILIKE $${params.length} OR email ILIKE $${params.length})`);
   }
 
+  if (pendientes === 'true') conditions.push(CONDICION_PENDIENTE);
+
   const where = `WHERE ${conditions.join(' AND ')}`;
   params.push(limit, offset);
 
-  const [data, count] = await Promise.all([
+  const [data, count, pend] = await Promise.all([
     query(
       `SELECT id, nombre, email, rol, institucion, tipo_acceso, activo,
               email_verified, motivo_acceso, creado_en, actualizado_en,
-              rol_solicitado AS "rolSolicitado"
+              rol_solicitado AS "rolSolicitado",
+              CASE WHEN oauth_provider IS NULL THEN 'formulario' ELSE oauth_provider END AS "metodoRegistro",
+              terminos_aceptados_en AS "terminosAceptadosEn",
+              terminos_version AS "terminosVersion",
+              perfil_completo AS "perfilCompleto",
+              last_login_at AS "ultimoAcceso",
+              solicitud_decision AS "solicitudDecision",
+              solicitud_resuelta_en AS "solicitudResueltaEn",
+              solicitud_motivo_rechazo AS "solicitudMotivoRechazo",
+              ${CONDICION_PENDIENTE} AS "pendiente"
        FROM usuarios ${where}
        ORDER BY creado_en DESC
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params
     ),
     query(`SELECT COUNT(*) FROM usuarios ${where}`, params.slice(0, -2)),
+    query(`SELECT COUNT(*) FROM usuarios WHERE rol NOT IN ('super_admin', 'admin_sig') AND ${CONDICION_PENDIENTE}`),
   ]);
 
-  return { data: data.rows, meta: meta(Number(count.rows[0].count)) };
+  return { data: data.rows, meta: meta(Number(count.rows[0].count)), pendientes: Number(pend.rows[0].count) };
 }
 
 /** Crea un usuario desde el panel de admin. Nunca crea cuentas admin_sig —
