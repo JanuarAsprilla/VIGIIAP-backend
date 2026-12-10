@@ -75,7 +75,7 @@ El certificado de Let's Encrypt vive en el volumen `nginx-letsencrypt` (montado 
 
 El contenedor `nginx` debe: tener `nginx -g 'daemon off;'` como proceso principal (si es una shell, nginx no arranca tras un reinicio), estar en las redes `despliegue_mapas_pamas` y `vigiiap_net`, y montar `nginx-conf`, `nginx-html` y `nginx-letsencrypt`. Si se recrea, usar:
 
-`docker create --name nginx --network despliegue_mapas_pamas -p 80:80 -p 443:443 -v nginx-conf:/etc/nginx/conf.d/ -v nginx-html:/usr/share/nginx/html/ -v nginx-letsencrypt:/etc/letsencrypt --restart always nginx:1.31.10-alpine && docker network connect vigiiap_net nginx && docker start nginx`
+`docker create --name nginx --network despliegue_mapas_pamas -p 80:80 -p 443:443 -v nginx-conf:/etc/nginx/conf.d/ -v nginx-html:/usr/share/nginx/html/ -v nginx-letsencrypt:/etc/letsencrypt --restart always --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --cap-add NET_BIND_SERVICE --security-opt no-new-privileges --pids-limit 256 --memory 256m nginx:1.31.10-alpine && docker network connect vigiiap_net nginx && docker start nginx`
 
 No borrar los volúmenes `nginx-*`: contienen el certificado y la configuración. El vigilante reconecta la red y arranca nginx si faltan.
 
@@ -96,3 +96,19 @@ El servidor es un contenedor de Proxmox cuyo `/etc/resolv.conf` se regenera al a
 Solo 22, 80 y 443 deben estar abiertos a internet. MinIO (9000) y la entrada interna de la aplicación (47800) escuchan solo en `127.0.0.1` (ver `docker-compose.yml`); el backend habla con MinIO por la red interna (`S3_ENDPOINT=http://minio:9000`). El puerto 47801 es de otro proyecto.
 
 Si se recrea `vigiiap_nginx` (por ejemplo al cambiar `ports` o la imagen), el proxy de entrada conserva la dirección anterior y responde 502: después de recrearlo hay que ejecutar `docker exec nginx nginx -s reload`.
+
+### 3.6 Contenedores endurecidos
+
+Todos los servicios de `/root/vigiiap/docker-compose.yml` llevan `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]` y un límite de procesos (`pids_limit`), además de su límite de memoria. Solo conservan las capacidades que su programa necesita para arrancar:
+
+| Servicio | Capacidades que conserva | `pids_limit` |
+|---|---|---|
+| backend | ninguna (ya corre como `appuser`) | 512 |
+| frontend, nginx | `CHOWN`, `SETUID`, `SETGID`, `NET_BIND_SERVICE` | 512 |
+| valkey | `CHOWN`, `SETUID`, `SETGID` | 512 |
+| minio | ninguna | 256 |
+| postgres | `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`, `SETGID` | 300 |
+
+El proxy de entrada (contenedor `nginx`, fuera del compose) se crea con las mismas opciones (ver 3.3). El contenedor desechable de la actualización de biodiversidad corre con `--cap-drop ALL`, solo lectura, 1 GB y 256 procesos.
+
+Si un servicio no arranca tras recrearlo, revisar primero que no le falte una capacidad: los programas que bajan de privilegios al arrancar (postgres, valkey, nginx) necesitan `SETUID` y `SETGID`.
