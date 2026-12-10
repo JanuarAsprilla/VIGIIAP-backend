@@ -30,6 +30,6 @@ Las debilidades de memoria del Top 25 (787, 416, 125, 120, 121, 122, 476) no apl
 2. Definir `CSRF_SECRET` en el servidor tras fusionar el PR correspondiente.
 3. Subir la etapa de compilación del frontend a Node 22 o 24.
 4. ~~Una prueba automática que recorra todas las rutas~~ Hecho: `tests/autorizacion.matriz.test.js` verifica 401 sin credenciales, 403 al rol sin permiso y la exclusividad del super administrador; una ruta nueva sin autenticación hace fallar el CI.
-5. `zod` en los 7 controladores que aún validan a mano.
+5. ~~`zod` en los 7 controladores~~ Revisado (2026-12-10): ya validaban a mano (UUID, listas de valores) y los errores de formato de Postgres salen como 4xx. Se reforzó el tipo de la entrada con `zod` en 2FA, sesiones y el callback de OAuth, donde un arreglo u objeto llegaba al servicio.
 6. Sistema de archivos de solo lectura donde sea posible (el backend necesita `/tmp` para videos) y usar una cuenta de servicio de MinIO con acceso solo a sus buckets en lugar del usuario root.
 7. Prueba de penetración externa antes de dar la plataforma por cerrada.
