@@ -10,6 +10,14 @@ import { query } from '../../config/database.js';
 import { registrarAuditoria } from '../../utils/auditLog.js';
 import { reservarIntentoSegundoFactor, limpiarFallosSegundoFactor } from './twoFactorBloqueo.js';
 import { olvidarEstado2fa } from '../../utils/politica2fa.js';
+import { z } from 'zod';
+
+// El código llega en el cuerpo de la petición: debe ser texto (un objeto o arreglo no es un código válido).
+const codigoSchema = z.object({ code: z.string().min(1).max(64) });
+const leerCodigo = (cuerpo) => {
+  const r = codigoSchema.safeParse(cuerpo);
+  return r.success ? r.data.code : null;
+};
 
 /** POST /api/auth/2fa/setup — genera secret + QR */
 export async function setup(req, res, next) {
@@ -23,7 +31,7 @@ export async function setup(req, res, next) {
 /** POST /api/auth/2fa/verify — confirma código y activa 2FA */
 export async function verify(req, res, next) {
   try {
-    const { code } = req.body;
+    const code = leerCodigo(req.body);
     if (!code) return res.status(400).json({ error: 'Código TOTP requerido' });
     const { backupCodes } = await tfService.enableTotp(req.user.id, code);
     olvidarEstado2fa(req.user.id);
@@ -44,7 +52,7 @@ export async function verify(req, res, next) {
 /** POST /api/auth/2fa/disable — desactiva 2FA */
 export async function disable(req, res, next) {
   try {
-    const { code } = req.body;
+    const code = leerCodigo(req.body);
     if (!code) return res.status(400).json({ error: 'Código TOTP requerido para desactivar' });
     await reservarIntentoSegundoFactor(req.user.id);
     await tfService.disableTotp(req.user.id, code);
@@ -83,7 +91,7 @@ export async function confirm(req, res, next) {
       return res.status(401).json({ error: 'Token incorrecto para este endpoint' });
     }
 
-    const { code } = req.body;
+    const code = leerCodigo(req.body);
     if (!code) return res.status(400).json({ error: 'Código TOTP requerido' });
 
     const { bloqueaAhora } = await reservarIntentoSegundoFactor(payload.id);
