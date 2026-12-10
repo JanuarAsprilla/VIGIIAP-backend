@@ -1,4 +1,4 @@
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { getRateLimitMax } from '../config/dynamicConfig.js';
 import { recordRequest, recordBlocked } from '../utils/trafficMonitor.js';
 import { crearAlmacen } from './almacenLimitador.js';
