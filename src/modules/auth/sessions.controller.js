@@ -3,6 +3,7 @@ import { REFRESH_COOKIE_NAME } from '../../utils/cookieOptions.js';
 import { registrarAuditoria } from '../../utils/auditLog.js';
 import { invalidarAccesoDeUsuario } from '../../utils/tokenBlacklist.js';
 import crypto from 'node:crypto';
+import { z } from 'zod';
 
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -38,6 +39,9 @@ export async function getSessions(req, res, next) {
 /** DELETE /api/auth/sessions/:id — revoca una sesión específica */
 export async function revokeSession(req, res, next) {
   try {
+    if (!z.string().uuid().safeParse(req.params.id).success) {
+      return res.status(400).json({ error: 'id debe ser un UUID válido' });
+    }
     const { rows } = await query(
       `UPDATE refresh_tokens SET revocado = true
        WHERE id = $1 AND usuario_id = $2 AND revocado = false
