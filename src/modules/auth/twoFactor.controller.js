@@ -11,6 +11,7 @@ import { registrarAuditoria } from '../../utils/auditLog.js';
 import { reservarIntentoSegundoFactor, limpiarFallosSegundoFactor } from './twoFactorBloqueo.js';
 import { olvidarEstado2fa } from '../../utils/politica2fa.js';
 import { z } from 'zod';
+import logger from '../../utils/logger.js';
 
 // El código llega en el cuerpo de la petición: debe ser texto (un objeto o arreglo no es un código válido).
 const codigoSchema = z.object({ code: z.string().min(1).max(64) });
@@ -123,6 +124,11 @@ export async function confirm(req, res, next) {
     const tokens = await authService.issueTokenPair(user, {
       ip: req.ip, userAgent: req.headers['user-agent'],
     });
+    try {
+      await authService.cerrarLoginConSegundoFactor(user, { ip: req.ip, userAgent: req.headers['user-agent'] });
+    } catch (errCierre) {
+      logger.error('[2fa] No se pudo registrar el inicio de sesión:', errCierre.message);
+    }
 
     res.clearCookie('vigiiap_2fa_temp', { httpOnly: true, secure: true, sameSite: 'Lax', path: RUTA_COOKIES_TEMPORALES });
     res.cookie(COOKIE_NAME, tokens.accessToken, authCookieOptions());
