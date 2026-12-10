@@ -16,7 +16,7 @@ Sin fallas graves. Estado de cada punto encontrado:
 | 6 | Copias antiguas de `.env.backend` y permisos amplios en secretos | 922, 212 | Copias eliminadas, permisos 600, contraseña de MinIO rotada |
 | 7 | Clave del CSRF derivada del secreto del JWT; algoritmo no fijado en el `state` de OAuth | 321 | PR: `CSRF_SECRET` opcional y HS256 fijo. Falta definir `CSRF_SECRET` en el servidor |
 | 8 | Node 20 (sin soporte) en la etapa de compilación del frontend | 1104 | Pendiente |
-| 9 | Contenedores de infraestructura como root, sin límites de recursos; proyectos distintos comparten el servidor | 250, 770 | Pendiente |
+| 9 | Contenedores sin capacidades ni límite de procesos; proyectos distintos comparten el servidor | 250, 770 | Corregido en lo propio (2026-12-10): `cap_drop ALL`, `no-new-privileges` y `pids_limit` en toda la pila, el proxy y el contenedor de biodiversidad. Quedan los proyectos `pamas` e `investigaciones` (otros equipos) |
 
 ## Lo que ya está bien
 
@@ -29,7 +29,7 @@ Las debilidades de memoria del Top 25 (787, 416, 125, 120, 121, 122, 476) no apl
 1. Decidir qué hacer con el puerto 47801 (`investigaciones`, otro proyecto): enlazarlo a `127.0.0.1` y servirlo solo por su dominio, o dejarlo.
 2. Definir `CSRF_SECRET` en el servidor tras fusionar el PR correspondiente.
 3. Subir la etapa de compilación del frontend a Node 22 o 24.
-4. Una prueba automática que recorra todas las rutas y verifique 401/403 sin los permisos correctos.
+4. ~~Una prueba automática que recorra todas las rutas~~ Hecho: `tests/autorizacion.matriz.test.js` verifica 401 sin credenciales, 403 al rol sin permiso y la exclusividad del super administrador; una ruta nueva sin autenticación hace fallar el CI.
 5. `zod` en los 7 controladores que aún validan a mano.
-6. Contenedores sin root, con límites de recursos y sistema de archivos de solo lectura donde sea posible; usar una cuenta de servicio de MinIO con acceso solo a sus buckets en lugar del usuario root.
+6. Sistema de archivos de solo lectura donde sea posible (el backend necesita `/tmp` para videos) y usar una cuenta de servicio de MinIO con acceso solo a sus buckets en lugar del usuario root.
 7. Prueba de penetración externa antes de dar la plataforma por cerrada.
