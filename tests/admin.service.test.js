@@ -71,7 +71,8 @@ describe('admin.service → listarUsuarios()', () => {
   it('retorna lista paginada de usuarios', async () => {
     query
       .mockResolvedValueOnce({ rows: [USR] })
-      .mockResolvedValueOnce({ rows: [{ count: '1' }] });
+      .mockResolvedValueOnce({ rows: [{ count: '1' }] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] });
 
     const result = await listarUsuarios({});
     expect(result.data).toHaveLength(1);
@@ -81,7 +82,8 @@ describe('admin.service → listarUsuarios()', () => {
   it('filtra por rol si es válido', async () => {
     query
       .mockResolvedValueOnce({ rows: [USR] })
-      .mockResolvedValueOnce({ rows: [{ count: '1' }] });
+      .mockResolvedValueOnce({ rows: [{ count: '1' }] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] });
 
     await listarUsuarios({ rol: 'investigador' });
     const params = query.mock.calls[0][1];
@@ -91,7 +93,8 @@ describe('admin.service → listarUsuarios()', () => {
   it('busca por query string (q)', async () => {
     query
       .mockResolvedValueOnce({ rows: [USR] })
-      .mockResolvedValueOnce({ rows: [{ count: '1' }] });
+      .mockResolvedValueOnce({ rows: [{ count: '1' }] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] });
 
     await listarUsuarios({ q: 'Investigador' });
     const params = query.mock.calls[0][1];
@@ -101,6 +104,7 @@ describe('admin.service → listarUsuarios()', () => {
   it('excluye admin_sig y super_admin — tienen su propia vista dedicada', async () => {
     query
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] })
       .mockResolvedValueOnce({ rows: [{ count: '0' }] });
 
     await listarUsuarios({});
@@ -111,6 +115,7 @@ describe('admin.service → listarUsuarios()', () => {
   it('ignora rol=admin_sig como filtro — no es un rol asignable desde este listado', async () => {
     query
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] })
       .mockResolvedValueOnce({ rows: [{ count: '0' }] });
 
     await listarUsuarios({ rol: 'admin_sig' });
@@ -118,10 +123,61 @@ describe('admin.service → listarUsuarios()', () => {
     expect(params).not.toContain('admin_sig');
   });
 
+  it('con pendientes=true filtra solo solicitudes sin resolver', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] });
+
+    await listarUsuarios({ pendientes: 'true' });
+
+    const [sql] = query.mock.calls[0];
+    expect(sql).toMatch(/solicitud_decision IS NULL/);
+  });
+
+  it('sin pendientes=true no aplica el filtro de pendientes a la lista', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] });
+
+    await listarUsuarios({});
+
+    const [sqlConteo] = query.mock.calls[1];
+    expect(sqlConteo).not.toMatch(/solicitud_decision IS NULL/);
+  });
+
+  it('devuelve el total de pendientes aunque la lista esté filtrada', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [USR] })
+      .mockResolvedValueOnce({ rows: [{ count: '1' }] })
+      .mockResolvedValueOnce({ rows: [{ count: '4' }] });
+
+    const result = await listarUsuarios({ rol: 'investigador' });
+
+    expect(result.pendientes).toBe(4);
+  });
+
+  it('expone los datos del formulario para la revisión: método de registro, términos y decisión previa', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [USR] })
+      .mockResolvedValueOnce({ rows: [{ count: '1' }] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] });
+
+    await listarUsuarios({});
+
+    const [sql] = query.mock.calls[0];
+    expect(sql).toMatch(/"metodoRegistro"/);
+    expect(sql).toMatch(/"terminosAceptadosEn"/);
+    expect(sql).toMatch(/"solicitudMotivoRechazo"/);
+    expect(sql).toMatch(/"pendiente"/);
+  });
+
   it('incluye rol_solicitado — para que el admin vea solicitudes de rol pendientes de cuentas OAuth', async () => {
     query
       .mockResolvedValueOnce({ rows: [USR] })
-      .mockResolvedValueOnce({ rows: [{ count: '1' }] });
+      .mockResolvedValueOnce({ rows: [{ count: '1' }] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] });
 
     await listarUsuarios({});
     const sql = query.mock.calls[0][0];
@@ -938,6 +994,7 @@ describe('admin.service → listarUsuarios() — filtro activo', () => {
   it('filtra por activo=true', async () => {
     query
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] })
       .mockResolvedValueOnce({ rows: [{ count: '0' }] });
     await listarUsuarios({ activo: 'true' });
     const params = query.mock.calls[0][1];
@@ -947,6 +1004,7 @@ describe('admin.service → listarUsuarios() — filtro activo', () => {
   it('filtra por activo=false', async () => {
     query
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] })
       .mockResolvedValueOnce({ rows: [{ count: '0' }] });
     await listarUsuarios({ activo: 'false' });
     const params = query.mock.calls[0][1];
@@ -956,6 +1014,7 @@ describe('admin.service → listarUsuarios() — filtro activo', () => {
   it('combina filtros rol + activo + q', async () => {
     query
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ count: '0' }] })
       .mockResolvedValueOnce({ rows: [{ count: '0' }] });
     await listarUsuarios({ rol: 'investigador', activo: 'true', q: 'Juan' });
     const sql = query.mock.calls[0][0];
