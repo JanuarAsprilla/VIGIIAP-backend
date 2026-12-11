@@ -64,11 +64,9 @@ const RUTAS_PUBLICAS = new Set([
 const ID_DE_PRUEBA = '00000000-0000-4000-8000-000000000001';
 
 function rutaMontada(capa) {
-  if (capa.regexp.fast_slash) return '';
-  return capa.regexp.source
-    .replace(/^\^/, '')
-    .replace(/\\\/\?\(\?=\\\/\|\$\)$/, '')
-    .replace(/\\\//g, '/');
+  if (capa.slash) return '';
+  const crudo = Array.isArray(capa.rawPath) ? capa.rawPath[0] : capa.rawPath;
+  return typeof crudo === 'string' ? crudo : '';
 }
 
 function listarRutas(pila, prefijo = '') {
@@ -90,7 +88,7 @@ function listarRutas(pila, prefijo = '') {
 
 // /api es un alias de /api/v1: se verifica solo la versión canónica.
 const RUTAS = [...new Map(
-  listarRutas(app._router.stack)
+  listarRutas(app.router.stack)
     .filter((r) => r.ruta.startsWith('/api/v1/') || r.ruta === '/api/v1')
     .map((r) => [`${r.metodo} ${r.ruta}`, r]),
 ).values()];
