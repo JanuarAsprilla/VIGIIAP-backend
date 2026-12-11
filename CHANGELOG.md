@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.19.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.18.0...v1.19.0) (2026-12-11)
+
+
+### Features
+
+* **admin:** revisar solicitudes de acceso (aprobar, aprobar con otro rol, rechazar con motivo) ([#449](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/449)) ([3c0513f](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/3c0513fdbb1cd39053bd9a188e7117781828301d))
+* **certificado:** renovación automática del certificado HTTPS ([#427](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/427)) ([13906d7](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/13906d729e75b87336f31fd6799d945cd1d2a2f7))
+
+
+### Bug Fixes
+
+* **admin:** /admin/stats con desglose de usuarios por rol ([#430](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/430)) ([1839856](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/183985695095affafe14882c9b32b51d8873c360))
+* **auth:** registrar el inicio de sesión tras el segundo factor ([#445](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/445)) ([970655b](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/970655b0868f7a1b2d7883fe29a4dcc166c00055))
+* **privacidad:** no registrar correos en los logs ([#436](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/436)) ([7f7c814](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/7f7c8144dfe60e68fc42d529a2c938db671a28db))
+* **seguridad:** clave CSRF separable y algoritmo fijo en OAuth ([#434](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/434)) ([74ba76f](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/74ba76fb2a948ad895329899e9184c1efbacaac0))
+* **seguridad:** validar el tipo de las entradas de 2FA, sesiones y OAuth ([#444](https://github.com/JanuarAsprilla/VIGIIAP-backend/issues/444)) ([7156f4a](https://github.com/JanuarAsprilla/VIGIIAP-backend/commit/7156f4a1289d413de2280f50e29e3f228239da2e))
+
 ## [1.18.0](https://github.com/JanuarAsprilla/VIGIIAP-backend/compare/v1.17.0...v1.18.0) (2026-12-09)
 
 
