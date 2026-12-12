@@ -240,6 +240,11 @@ app.use(morgan(morganFormat, { stream: { write: (msg) => logger.info(msg.trim())
 app.use(cookieParser());
 // Límite conservador: la API solo maneja JSON de texto; los archivos van vía multipart (multer).
 app.use(express.json({ limit: '1mb' }));
+// Express 5 deja req.body en undefined si no hay cuerpo; se conserva el {} de Express 4.
+app.use((req, _res, next) => {
+  if (req.body === undefined) req.body = {};
+  next();
+});
 // express.urlencoded deshabilitado: API JSON pura. Ningún endpoint lo requiere —
 // multipart/form-data es procesado por multer en las rutas de subida de archivos.
 //
