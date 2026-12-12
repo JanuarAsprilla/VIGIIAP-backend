@@ -55,6 +55,7 @@ import {
   getNombreVisitante,
   resetPassword,
   completarPerfil,
+  cerrarLoginConSegundoFactor,
 } from '../src/modules/auth/auth.service.js';
 import { revokeAllRefreshTokens } from '../src/utils/tokenBlacklist.js';
 import { notifyNuevoInicioSesion } from '../src/utils/mailer.js';
@@ -1162,5 +1163,37 @@ describe('getNombreVisitante()', () => {
     query.mockResolvedValueOnce({ rows: [{ nombre: null }] }).mockResolvedValueOnce({ rows: [] });
     expect(await getNombreVisitante('vis-2')).toBeNull();
     expect(await getNombreVisitante('vis-3')).toBeNull();
+  });
+});
+
+describe('cerrarLoginConSegundoFactor()', () => {
+  const usuario = { id: 'u1', nombre: 'Ana', email: 'ana@iiap.org.co', rol: 'admin_sig' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    query.mockResolvedValue({ rows: [] });
+    notificacionHabilitada.mockResolvedValue(false);
+  });
+
+  it('actualiza el último acceso y deja el evento login en la auditoría', async () => {
+    await cerrarLoginConSegundoFactor(usuario, { ip: '10.0.0.1', userAgent: 'UA' });
+
+    const [sql, params] = query.mock.calls[0];
+    expect(sql).toMatch(/UPDATE usuarios SET last_login_at = NOW\(\)/);
+    expect(params).toEqual(['u1']);
+    expect(registrarAuditoria).toHaveBeenCalledWith(expect.objectContaining({
+      accion: 'login', modulo: 'auth', usuarioId: 'u1', usuarioEmail: 'ana@iiap.org.co', ip: '10.0.0.1',
+      descripcion: expect.stringContaining('2FA'),
+    }));
+  });
+
+  it('avisa por correo al usuario cuando el aviso de inicio de sesión está activo', async () => {
+    notificacionHabilitada.mockResolvedValue(true);
+    notifyNuevoInicioSesion.mockResolvedValue(undefined);
+
+    await cerrarLoginConSegundoFactor(usuario, { ip: '10.0.0.1', userAgent: 'UA' });
+    await new Promise((resolver) => setImmediate(resolver));
+
+    expect(notifyNuevoInicioSesion).toHaveBeenCalledWith(expect.objectContaining({ email: 'ana@iiap.org.co', ip: '10.0.0.1' }));
   });
 });

@@ -49,7 +49,7 @@ jobs:
             IMAGEN=$(docker inspect vigiiap_backend --format '{{.Config.Image}}')
 
             # Contenedor desechable: sin variables de entorno del backend y sin red hacia la base de datos.
-            aislado() { docker run --rm --user root --entrypoint node -v "$DIR":/salida "$IMAGEN" "$@"; }
+            aislado() { docker run --rm --user root --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 256 --read-only --tmpfs /tmp:rw,size=256m --entrypoint node -v "$DIR":/salida "$IMAGEN" "$@"; }
 
             # Encadenadas con && a propósito: `set -e` no actúa dentro de una función llamada desde un `if`.
             tarea_fotos() {

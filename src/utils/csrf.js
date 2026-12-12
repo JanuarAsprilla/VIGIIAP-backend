@@ -27,7 +27,7 @@ import crypto from 'node:crypto';
  */
 
 function deriveKey() {
-  return `${process.env.JWT_SECRET}:csrf`;
+  return process.env.CSRF_SECRET || `${process.env.JWT_SECRET}:csrf`; // CSRF_SECRET separa esta clave de la del JWT
 }
 
 export const CSRF_HEADER = 'x-csrf-token';

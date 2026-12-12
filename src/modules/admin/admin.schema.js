@@ -24,6 +24,8 @@ export const listUsuariosQuerySchema = z.object({
   rol:    z.enum(ROLES).optional(),
   activo: z.enum(['true', 'false']).optional(),
   q:      z.string().trim().max(200).optional(),
+  // Solo solicitudes de acceso sin resolver (bandeja de pendientes).
+  pendientes: z.enum(['true']).optional(),
 });
 
 // YYYY-MM-DD -- mismo formato que calcularRango() en admin.service.js

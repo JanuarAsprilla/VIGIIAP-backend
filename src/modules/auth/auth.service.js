@@ -310,26 +310,7 @@ export async function login(email, password, ip, userAgent) {
     { ip, userAgent }
   );
 
-  evaluarUbicacionNueva(user, ip);
-  registrarAuditoria({
-    accion: 'login',
-    modulo: 'auth',
-    entidadId: user.id,
-    descripcion: `Login exitoso — ${user.email}`,
-    usuarioId: user.id,
-    usuarioEmail: user.email,
-    ip,
-    userAgent,
-  });
-
-  // Alerta de seguridad al propio usuario — apagada por defecto (loginNotifs)
-  notificacionHabilitada('loginNotifs').then((habilitado) => {
-    if (!habilitado) return;
-    notifyNuevoInicioSesion({
-      email: user.email, nombre: user.nombre, ip, userAgent,
-      fecha: new Date().toLocaleString('es-CO'),
-    }).catch((err) => logger.error('[auth] Error email login notif:', err.message));
-  }).catch((err) => logger.error('[auth] Error chequeando loginNotifs:', err.message));
+  cerrarLoginExitoso(user, { ip, userAgent, descripcion: `Login exitoso — ${user.email}` });
 
   return {
     token: accessToken,
@@ -767,4 +748,38 @@ export async function completarPerfil(userId, { nombre, institucion, perfilSolic
   );
   if (!rows[0]) throw Object.assign(new Error('Usuario no encontrado'), { status: 404 });
   return rows[0];
+}
+
+/** Lo que sigue a un inicio de sesión exitoso: aviso de ubicación nueva, evento de auditoría y aviso opcional por correo. */
+function cerrarLoginExitoso(user, { ip, userAgent, descripcion }) {
+  evaluarUbicacionNueva(user, ip);
+  registrarAuditoria({
+    accion: 'login',
+    modulo: 'auth',
+    entidadId: user.id,
+    descripcion,
+    usuarioId: user.id,
+    usuarioEmail: user.email,
+    ip,
+    userAgent,
+  });
+
+  // Alerta de seguridad al propio usuario — apagada por defecto (loginNotifs)
+  notificacionHabilitada('loginNotifs').then((habilitado) => {
+    if (!habilitado) return;
+    notifyNuevoInicioSesion({
+      email: user.email, nombre: user.nombre, ip, userAgent,
+      fecha: new Date().toLocaleString('es-CO'),
+    }).catch((err) => logger.error('[auth] Error email login notif:', err.message));
+  }).catch((err) => logger.error('[auth] Error chequeando loginNotifs:', err.message));
+}
+
+/**
+ * Cierre de un inicio de sesión que pasó por el segundo factor (contraseña o Google + 2FA): el login directo se detiene
+ * antes de esto, así que sin esta llamada no quedaba ni el último acceso, ni el evento de auditoría, ni la alerta de
+ * ubicación nueva de los administradores.
+ */
+export async function cerrarLoginConSegundoFactor(user, { ip, userAgent } = {}) {
+  await query('UPDATE usuarios SET last_login_at = NOW() WHERE id = $1', [user.id]);
+  cerrarLoginExitoso(user, { ip, userAgent, descripcion: `Login exitoso con 2FA — ${user.email}` });
 }

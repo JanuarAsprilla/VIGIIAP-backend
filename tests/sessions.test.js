@@ -98,7 +98,7 @@ describe('revokeSession()', () => {
 
   it('revoca una sesión específica y responde con mensaje', async () => {
     query.mockResolvedValueOnce({ rows: [{ id: 'uuid-session-1' }] });
-    const req = { user: USER, params: { id: 'uuid-session-1' } };
+    const req = { user: USER, params: { id: '11111111-1111-4111-8111-111111111111' } };
     const res = mockRes();
     await revokeSession(req, res, mockNext);
     expect(res.json).toHaveBeenCalledWith({ message: expect.stringContaining('cerrada') });
@@ -109,7 +109,7 @@ describe('revokeSession()', () => {
 
   it('retorna 404 si la sesión no existe o no pertenece al usuario', async () => {
     query.mockResolvedValueOnce({ rows: [] });
-    const req = { user: USER, params: { id: 'uuid-otra-session' } };
+    const req = { user: USER, params: { id: '22222222-2222-4222-8222-222222222222' } };
     const res = mockRes();
     await revokeSession(req, res, mockNext);
     expect(res.status).toHaveBeenCalledWith(404);
@@ -118,7 +118,7 @@ describe('revokeSession()', () => {
 
   it('llama next(err) cuando query lanza', async () => {
     query.mockRejectedValueOnce(new Error('DB error'));
-    const req = { user: USER, params: { id: 'uuid-session-1' } };
+    const req = { user: USER, params: { id: '11111111-1111-4111-8111-111111111111' } };
     const res = mockRes();
     await revokeSession(req, res, mockNext);
     expect(mockNext).toHaveBeenCalledWith(expect.any(Error));

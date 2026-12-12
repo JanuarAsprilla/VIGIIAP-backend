@@ -6,6 +6,7 @@ import {
 } from '../../utils/cookieOptions.js';
 import { notifyVerificacionEmail } from '../../utils/mailer.js';
 import logger from '../../utils/logger.js';
+import { z } from 'zod';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'https://vigiiap.iiap.org.co';
 // Debe cubrir el retorno del proveedor (/api/v1/auth/oauth/<proveedor>/callback): con '/api/auth/oauth' el navegador no
@@ -63,10 +64,18 @@ export async function redirectToProvider(req, res, next) {
   } catch (err) { next(err); }
 }
 
+// Los parámetros de retorno del proveedor deben ser texto: un arreglo u objeto se trata como si faltara el código.
+const consultaCallback = z.object({
+  code: z.string().max(2048).optional(),
+  state: z.string().max(4096).optional(),
+  error: z.string().max(200).optional(),
+});
+
 /** GET /api/v1/auth/oauth/:provider/callback — intercambia el code y abre sesión */
 export async function callback(req, res) {
   const { provider } = req.params;
-  const { code, state, error: providerError } = req.query;
+  const consulta = consultaCallback.safeParse(req.query);
+  const { code, state, error: providerError } = consulta.success ? consulta.data : {};
 
   if (providerError) {
     return res.redirect(`${FRONTEND_URL}/?oauthError=${encodeURIComponent(providerError)}`);
@@ -93,12 +102,12 @@ export async function callback(req, res) {
       // se envía aquí, no en el servicio, igual que register() en
       // auth.controller.js: el token original solo existe en este valor de
       // retorno, nunca se guarda en claro.
-      logger.info(`[oauth] Cuenta nueva vía ${provider} pendiente de verificar correo: ${result.email}`);
+      logger.info(`[oauth] Cuenta nueva vía ${provider} pendiente de verificar correo`);
       notifyVerificacionEmail({
         email: result.email,
         nombre: result.nombre,
         verificationToken: result.verificationToken,
-      }).catch((err) => logger.error(`[oauth] Error enviando verificación a ${result.email}:`, err.message));
+      }).catch((err) => logger.error(`[oauth] Error enviando verificación:`, err.message));
       return res.redirect(`${FRONTEND_URL}/?oauthError=EMAIL_VERIFICATION_SENT`);
     }
 

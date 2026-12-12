@@ -157,7 +157,7 @@ export async function enviarDirecto({ to, subject, html }) {
     throw Object.assign(new Error('SMTP no configurado'), { code: 'SMTP_NO_CONFIGURADO' });
   }
   const info = await transporter.sendMail({ from: await getFromAddress(), to, subject, html });
-  logger.info(`[mailer] Email enviado a ${to} — messageId: ${info.messageId}`);
+  logger.info(`[mailer] Email enviado — messageId: ${info.messageId}`);
   return info;
 }
 
@@ -170,15 +170,15 @@ async function send({ to, subject, html, reintentable = true }) {
     await enviarDirecto({ to, subject, html });
   } catch (err) {
     if (err.code === 'SMTP_NO_CONFIGURADO') {
-      logger.warn(`[mailer] SMTP no configurado (ni panel ni env vars) — email a ${to} omitido`);
+      logger.warn(`[mailer] SMTP no configurado (ni panel ni env vars) — email omitido`);
       return;
     }
-    logger.error(`[mailer] Error enviando email a ${to}:`, err.message);
+    logger.error(`[mailer] Error enviando email:`, err.message);
     if (!reintentable || !esReintentable(err)) return;
     try {
       await encolarFallo({ to, subject, html, error: err });
     } catch (errCola) {
-      logger.warn(`[mailer] No se pudo encolar el reintento para ${to}: ${errCola.message}`);
+      logger.warn(`[mailer] No se pudo encolar el reintento: ${errCola.message}`);
     }
   }
 }
@@ -437,6 +437,27 @@ export async function notifySolicitudEstado({ email, nombre, tipo, estado, nota 
           ...(nota ? [detailRow('Nota del administrador', escHtml(nota))] : []),
         ]),
       cta: { url: `${BASE_URL}/solicitudes`, label: 'Ver mis solicitudes' },
+    }),
+  });
+}
+
+/** Notifica a la persona la decisión sobre su solicitud de acceso (aprobada o rechazada con motivo) */
+export async function notifySolicitudAcceso({ email, nombre, decision, rol, motivo }) {
+  const aprobada = decision === 'aprobada';
+  const rolLabel = { investigador: 'Investigador', tecnico: 'Técnico', institucional: 'Institucional', publico: 'Público' }[rol] ?? rol;
+  await send({
+    to: email,
+    subject: `[VIGI-IIAP] Tu solicitud de acceso fue ${aprobada ? 'aprobada' : 'rechazada'}`,
+    html: baseTemplate({
+      eyebrow: 'Solicitud de acceso',
+      title: aprobada ? 'Tu acceso fue aprobado' : 'Tu solicitud no fue aprobada',
+      accent: aprobada ? GREEN : RED,
+      body: bodyText(`Hola <strong>${escHtml(nombre)}</strong>, ` + (aprobada
+        ? `revisamos tu solicitud y tu cuenta en VIGÍA quedó activa con el rol de <strong>${escHtml(rolLabel)}</strong>.`
+        : 'revisamos tu solicitud y, por ahora, no pudimos aprobar tu acceso.'))
+        + (aprobada ? '' : detailPanel([detailRow('Motivo', escHtml(motivo ?? ''))])
+          + bodyText('Si crees que se trata de un error o quieres aportar más información, responde a este correo o escribe al administrador.')),
+      cta: aprobada ? { url: `${BASE_URL}/login`, label: 'Ingresar al portal' } : undefined,
     }),
   });
 }

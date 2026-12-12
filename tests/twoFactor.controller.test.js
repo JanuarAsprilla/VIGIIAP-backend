@@ -15,6 +15,7 @@ vi.mock('../src/modules/auth/twoFactor.service.js', () => ({
 
 vi.mock('../src/modules/auth/auth.service.js', () => ({
   issueTokenPair:         vi.fn(),
+  cerrarLoginConSegundoFactor: vi.fn(),
   revokeAllRefreshTokens: vi.fn(),
 }));
 
@@ -33,7 +34,7 @@ vi.mock('../src/utils/logger.js', () => ({
 
 import { query } from '../src/config/database.js';
 import * as tfService from '../src/modules/auth/twoFactor.service.js';
-import { issueTokenPair } from '../src/modules/auth/auth.service.js';
+import { issueTokenPair, cerrarLoginConSegundoFactor } from '../src/modules/auth/auth.service.js';
 import { reservarIntentoSegundoFactor, limpiarFallosSegundoFactor } from '../src/modules/auth/twoFactorBloqueo.js';
 import { setup, verify, disable, confirm } from '../src/modules/auth/twoFactor.controller.js';
 
@@ -230,6 +231,32 @@ describe('confirm()', () => {
     expect(res.json).toHaveBeenCalledWith(
       expect.objectContaining({ token: 'acc', user: expect.objectContaining({ id: USER.id }) })
     );
+  });
+
+  it('registra el inicio de sesión (último acceso, auditoría y alerta de ubicación) al confirmar el 2FA', async () => {
+    const token = make2faToken();
+    tfService.verifyTotpOrBackup.mockResolvedValueOnce(true);
+    query.mockResolvedValueOnce({ rows: [USER] });
+    issueTokenPair.mockResolvedValueOnce({ accessToken: 'acc', refreshToken: 'ref' });
+
+    const req = { cookies: { vigiiap_2fa_temp: token }, body: { code: '123456' }, ip: '10.1.1.1', headers: { 'user-agent': 'UA/9' } };
+    await confirm(req, mockRes(), mockNext);
+
+    expect(cerrarLoginConSegundoFactor).toHaveBeenCalledWith(expect.objectContaining({ id: USER.id }), { ip: '10.1.1.1', userAgent: 'UA/9' });
+  });
+
+  it('si no se puede registrar el inicio de sesión, el ingreso igual se completa', async () => {
+    const token = make2faToken();
+    tfService.verifyTotpOrBackup.mockResolvedValueOnce(true);
+    query.mockResolvedValueOnce({ rows: [USER] });
+    issueTokenPair.mockResolvedValueOnce({ accessToken: 'acc', refreshToken: 'ref' });
+    cerrarLoginConSegundoFactor.mockRejectedValueOnce(new Error('bd caída'));
+
+    const res = mockRes();
+    await confirm({ cookies: { vigiiap_2fa_temp: token }, body: { code: '123456' }, ip: '1.1.1.1', headers: {} }, res, mockNext);
+
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ token: 'acc' }));
+    expect(mockNext).not.toHaveBeenCalled();
   });
 
   it('el user devuelto incluye avatar_url, institucion y twoFactorEnabled — mismo shape que /auth/me', async () => {
