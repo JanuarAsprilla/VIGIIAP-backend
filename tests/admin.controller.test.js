@@ -52,12 +52,19 @@ vi.mock('../src/utils/mailer.js', () => ({
   sendTestEmail:           vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../src/modules/admin/solicitudesAcceso.service.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  aprobarSolicitud:  vi.fn(),
+  rechazarSolicitud: vi.fn(),
+}));
+
 vi.mock('../src/modules/auth/auth.service.js', () => ({
   revokeAllRefreshTokens: vi.fn().mockResolvedValue(undefined),
 }));
 
 import * as adminService from '../src/modules/admin/admin.service.js';
 import { query } from '../src/config/database.js';
+import { aprobarSolicitud, rechazarSolicitud } from '../src/modules/admin/solicitudesAcceso.service.js';
 import { getCadenaCustodia, getDescargasRecurso } from '../src/utils/dataCustody.js';
 import { registrarAuditoria } from '../src/utils/auditLog.js';
 import { notifyUsuarioActivacion, notifyRolCambiado, sendTestEmail } from '../src/utils/mailer.js';
@@ -69,7 +76,7 @@ import {
   listarUsuarios, crearUsuario, actualizarUsuario, eliminarUsuario,
   auditLog, errorLog, actualizarEstadoError, superStats, crearAdmin, custodiaRecurso, descargasRecurso,
   descargasStats, scanLog, batchUsuarios, reportes,
-  listarAdministradores, setPermisosAdminController,
+  listarAdministradores, setPermisosAdminController, resolverSolicitudUsuario,
 } from '../src/modules/admin/admin.controller.js';
 
 const mockNext = vi.fn();
@@ -1032,5 +1039,63 @@ describe('admin.controller → dashboardTendencias()', () => {
     adminService.getDashboardTendencias.mockRejectedValue(new Error('db'));
     await dashboardTendencias({}, res(), mockNext);
     expect(mockNext).toHaveBeenCalledWith(expect.any(Error));
+  });
+});
+
+// ── resolverSolicitudUsuario() ────────────────────────────────────────────
+
+describe('admin.controller → resolverSolicitudUsuario()', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('aprueba con el rol pedido cuando no se indica otro', async () => {
+    aprobarSolicitud.mockResolvedValue({ id: TARGET_1, rol: 'investigador', activo: true });
+    const r = res();
+    await resolverSolicitudUsuario({ params: { id: TARGET_1 }, body: { decision: 'aprobar' }, user: ADMIN }, r, mockNext);
+    expect(aprobarSolicitud).toHaveBeenCalledWith({ id: TARGET_1, adminId: ADMIN.id, adminEmail: ADMIN.email, rol: undefined });
+    expect(r.json).toHaveBeenCalledWith(expect.objectContaining({ rol: 'investigador' }));
+  });
+
+  it('aprueba con otro rol elegido por el administrador', async () => {
+    aprobarSolicitud.mockResolvedValue({ id: TARGET_1, rol: 'tecnico', activo: true });
+    await resolverSolicitudUsuario({ params: { id: TARGET_1 }, body: { decision: 'aprobar', rol: 'tecnico' }, user: ADMIN }, res(), mockNext);
+    expect(aprobarSolicitud).toHaveBeenCalledWith(expect.objectContaining({ rol: 'tecnico' }));
+  });
+
+  it('rechaza el rol admin_sig como destino de una aprobación', async () => {
+    await resolverSolicitudUsuario({ params: { id: TARGET_1 }, body: { decision: 'aprobar', rol: 'admin_sig' }, user: ADMIN }, res(), mockNext);
+    expect(mockNext).toHaveBeenCalledWith(expect.any(Error));
+    expect(aprobarSolicitud).not.toHaveBeenCalled();
+  });
+
+  it('rechaza la solicitud con motivo', async () => {
+    rechazarSolicitud.mockResolvedValue({ id: TARGET_1, activo: false });
+    const r = res();
+    await resolverSolicitudUsuario(
+      { params: { id: TARGET_1 }, body: { decision: 'rechazar', motivo: 'No pudimos verificar tu institución.' }, user: ADMIN },
+      r, mockNext
+    );
+    expect(rechazarSolicitud).toHaveBeenCalledWith({
+      id: TARGET_1, adminId: ADMIN.id, adminEmail: ADMIN.email, motivo: 'No pudimos verificar tu institución.',
+    });
+    expect(r.json).toHaveBeenCalledWith(expect.objectContaining({ activo: false }));
+  });
+
+  it('exige motivo al rechazar y no llama al servicio sin él', async () => {
+    await resolverSolicitudUsuario({ params: { id: TARGET_1 }, body: { decision: 'rechazar' }, user: ADMIN }, res(), mockNext);
+    await resolverSolicitudUsuario({ params: { id: TARGET_1 }, body: { decision: 'rechazar', motivo: 'corto' }, user: ADMIN }, res(), mockNext);
+    expect(mockNext).toHaveBeenCalledTimes(2);
+    expect(rechazarSolicitud).not.toHaveBeenCalled();
+  });
+
+  it('rechaza una decisión desconocida', async () => {
+    await resolverSolicitudUsuario({ params: { id: TARGET_1 }, body: { decision: 'ignorar' }, user: ADMIN }, res(), mockNext);
+    expect(mockNext).toHaveBeenCalledWith(expect.any(Error));
+  });
+
+  it('pasa a next() el error del servicio (por ejemplo 409 ya resuelta)', async () => {
+    const err = Object.assign(new Error('ya resuelta'), { status: 409 });
+    aprobarSolicitud.mockRejectedValue(err);
+    await resolverSolicitudUsuario({ params: { id: TARGET_1 }, body: { decision: 'aprobar' }, user: ADMIN }, res(), mockNext);
+    expect(mockNext).toHaveBeenCalledWith(err);
   });
 });

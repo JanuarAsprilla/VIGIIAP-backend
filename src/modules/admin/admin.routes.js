@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { getPapelera, restaurar, purgar } from './papelera.controller.js';
 import { exportUsuarios, exportSolicitudes, exportAudit, exportDescargas } from './export.controller.js';
 import {
-  stats, dashboardTendencias, listarUsuarios, crearUsuario, actualizarUsuario, eliminarUsuario, auditLog, auditResumen, auditIntegridad, errorLog,
+  stats, dashboardTendencias, listarUsuarios, crearUsuario, actualizarUsuario, resolverSolicitudUsuario, eliminarUsuario, auditLog, auditResumen, auditIntegridad, errorLog,
   actualizarEstadoError,
   getConfiguracion, setConfiguracion, probarCorreo, reportes,
   superStats, crearAdmin, listarAdministradores, setPermisosAdminController,
@@ -29,6 +29,7 @@ router.get('/usuarios',         requireModulo('usuarios', 'ver'), listarUsuarios
 router.post('/usuarios',        requireModulo('usuarios', 'editar'), crearUsuario);
 router.patch('/usuarios/batch', requireModulo('usuarios', 'editar'), batchUsuarios); // ANTES de /:id para no conflictar
 router.patch('/usuarios/:id',   requireModulo('usuarios', 'editar'), actualizarUsuario);
+router.post('/usuarios/:id/solicitud', requireModulo('usuarios', 'editar'), resolverSolicitudUsuario);
 router.delete('/usuarios/:id',  requireModulo('usuarios', 'editar'), eliminarUsuario);
 router.get('/audit',            requireModulo('actividad', 'ver'), auditLog);
 router.get('/audit/resumen',    requireModulo('actividad', 'ver'), auditResumen);

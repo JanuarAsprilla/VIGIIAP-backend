@@ -441,6 +441,27 @@ export async function notifySolicitudEstado({ email, nombre, tipo, estado, nota 
   });
 }
 
+/** Notifica a la persona la decisión sobre su solicitud de acceso (aprobada o rechazada con motivo) */
+export async function notifySolicitudAcceso({ email, nombre, decision, rol, motivo }) {
+  const aprobada = decision === 'aprobada';
+  const rolLabel = { investigador: 'Investigador', tecnico: 'Técnico', institucional: 'Institucional', publico: 'Público' }[rol] ?? rol;
+  await send({
+    to: email,
+    subject: `[VIGI-IIAP] Tu solicitud de acceso fue ${aprobada ? 'aprobada' : 'rechazada'}`,
+    html: baseTemplate({
+      eyebrow: 'Solicitud de acceso',
+      title: aprobada ? 'Tu acceso fue aprobado' : 'Tu solicitud no fue aprobada',
+      accent: aprobada ? GREEN : RED,
+      body: bodyText(`Hola <strong>${escHtml(nombre)}</strong>, ` + (aprobada
+        ? `revisamos tu solicitud y tu cuenta en VIGÍA quedó activa con el rol de <strong>${escHtml(rolLabel)}</strong>.`
+        : 'revisamos tu solicitud y, por ahora, no pudimos aprobar tu acceso.'))
+        + (aprobada ? '' : detailPanel([detailRow('Motivo', escHtml(motivo ?? ''))])
+          + bodyText('Si crees que se trata de un error o quieres aportar más información, responde a este correo o escribe al administrador.')),
+      cta: aprobada ? { url: `${BASE_URL}/login`, label: 'Ingresar al portal' } : undefined,
+    }),
+  });
+}
+
 /** Envía el email de verificación de correo al registrarse */
 export async function notifyVerificacionEmail({ email, nombre, verificationToken }) {
   const verifyUrl = `${BASE_URL}/verificar-email/${encodeURIComponent(verificationToken)}`;

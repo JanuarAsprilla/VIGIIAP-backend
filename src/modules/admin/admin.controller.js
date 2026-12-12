@@ -9,6 +9,7 @@ import { verificarIntegridadAuditoria } from './integridadAuditoria.js';
 import { CONFIG_SCHEMA, SUPER_ADMIN_ONLY_KEYS } from './configSchema.js';
 import { excluirSuperAdminDe } from './auditoriaCatalogo.js';
 import { cambiosDeLote } from './batchCambios.js';
+import { aprobarSolicitud, rechazarSolicitud, ROLES_APROBABLES, MOTIVO_RECHAZO_MIN } from './solicitudesAcceso.service.js';
 import {
   paginationQuerySchema, listUsuariosQuerySchema, auditLogQuerySchema,
   listAdministradoresQuerySchema, reportesQuerySchema,
@@ -199,6 +200,31 @@ export async function actualizarUsuario(req, res, next) {
       adminRol:   req.user.rol,
       adminEmail: req.user.email,
     });
+    res.json(usuario);
+  } catch (err) {
+    next(err);
+  }
+}
+
+const resolverSolicitudSchema = z.discriminatedUnion('decision', [
+  z.object({
+    decision: z.literal('aprobar'),
+    rol: z.enum(ROLES_APROBABLES).optional(),
+  }),
+  z.object({
+    decision: z.literal('rechazar'),
+    motivo: z.string().trim().min(MOTIVO_RECHAZO_MIN, `El motivo debe tener al menos ${MOTIVO_RECHAZO_MIN} caracteres`).max(500),
+  }),
+]);
+
+/** POST /api/admin/usuarios/:id/solicitud — aprueba o rechaza una solicitud de acceso */
+export async function resolverSolicitudUsuario(req, res, next) {
+  try {
+    const cuerpo = resolverSolicitudSchema.parse(req.body);
+    const base = { id: req.params.id, adminId: req.user.id, adminEmail: req.user.email };
+    const usuario = cuerpo.decision === 'aprobar'
+      ? await aprobarSolicitud({ ...base, rol: cuerpo.rol })
+      : await rechazarSolicitud({ ...base, motivo: cuerpo.motivo });
     res.json(usuario);
   } catch (err) {
     next(err);
